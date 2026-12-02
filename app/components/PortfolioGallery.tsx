@@ -18,12 +18,21 @@ interface PortfolioGalleryProps {
   isOwner?: boolean;
 }
 
+const maxImageBytes = 2 * 1024 * 1024;
+const maxTotalImageBytes = 3 * 1024 * 1024;
+
+function dataUrlByteLength(value: string) {
+  const base64 = value.slice(value.indexOf(',') + 1);
+  return Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
+}
+
 export default function PortfolioGallery({ fundiId, isOwner = false }: PortfolioGalleryProps) {
   const [items, setItems] = useState<PortfolioItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedItem, setSelectedItem] = useState<PortfolioItem | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [processingPhotos, setProcessingPhotos] = useState(false);
   const [activeFilter, setActiveFilter] = useState('all');
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
@@ -55,21 +64,38 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
       reader.onload = () => {
         const result = typeof reader.result === 'string' ? reader.result : '';
         if (!result) return reject(new Error('Unable to read selected image'));
-        if (file.size <= 1.5 * 1024 * 1024 || file.type === 'image/gif') {
+        if (file.type === 'image/gif') {
+          if (file.size > maxImageBytes) return reject(new Error('GIF images must be 2MB or smaller.'));
           return resolve(result);
         }
         const img = new Image();
         img.onerror = () => reject(new Error('Unable to process selected image'));
         img.onload = () => {
-          const maxDim = 1600;
-          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-          const canvas = document.createElement('canvas');
-          canvas.width = Math.max(1, Math.round(img.width * scale));
-          canvas.height = Math.max(1, Math.round(img.height * scale));
-          const ctx = canvas.getContext('2d');
-          if (!ctx) return resolve(result);
-          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL('image/jpeg', 0.82));
+          try {
+            const maxDim = 1280;
+            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return reject(new Error('Unable to optimize selected image'));
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            let quality = 0.82;
+            let compressed = canvas.toDataURL('image/jpeg', quality);
+            while (dataUrlByteLength(compressed) > maxImageBytes && quality > 0.5) {
+              quality = Math.max(0.5, quality - 0.1);
+              compressed = canvas.toDataURL('image/jpeg', quality);
+            }
+            if (dataUrlByteLength(compressed) > maxImageBytes) {
+              return reject(new Error('This image is too large to optimize. Choose a smaller image.'));
+            }
+            resolve(compressed);
+          } catch (error) {
+            reject(error instanceof Error ? error : new Error('Unable to optimize selected image'));
+          }
         };
         img.src = result;
       };
@@ -80,6 +106,7 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
     const files = Array.from(e.target.files || []);
     e.target.value = '';
     setErrorMessage('');
+    if (files.length === 0) return;
 
     const currentCount = formData.photos.length +
       (formData.beforePhoto ? 1 : 0) +
@@ -97,13 +124,23 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
       setErrorMessage('A project can include up to 4 images.');
     }
 
+    setProcessingPhotos(true);
     Promise.all(selectedFiles.map(readAndCompressImage)).then((images) => {
-      setFormData((previous) => {
-        if (field === 'photos') return { ...previous, photos: [...previous.photos, ...images] };
-        return { ...previous, [field]: images[0] ?? previous[field] };
-      });
+      const nextFormData = field === 'photos'
+        ? { ...formData, photos: [...formData.photos, ...images] }
+        : { ...formData, [field]: images[0] ?? formData[field] };
+      const allImages = [nextFormData.beforePhoto, nextFormData.afterPhoto, ...nextFormData.photos]
+        .filter((image): image is string => Boolean(image));
+      const totalBytes = allImages.reduce((total, image) => total + dataUrlByteLength(image), 0);
+      if (totalBytes > maxTotalImageBytes) {
+        setErrorMessage('Optimized portfolio images must total 3MB or less. Remove an image and try again.');
+        return;
+      }
+      setFormData(nextFormData);
     }).catch((error: unknown) => {
       setErrorMessage(error instanceof Error ? error.message : 'Unable to read selected image');
+    }).finally(() => {
+      setProcessingPhotos(false);
     });
   };
 
@@ -118,6 +155,7 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify(formData),
+        signal: AbortSignal.timeout(60_000),
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'Unable to add portfolio item');
@@ -229,19 +267,19 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-black text-neutral-400 uppercase tracking-widest mb-1">Before Photo</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handlePhotoUpload('beforePhoto')} className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-neutral-100 file:text-neutral-700 file:font-bold file:text-xs hover:file:bg-neutral-200" />
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={processingPhotos} onChange={handlePhotoUpload('beforePhoto')} className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-neutral-100 file:text-neutral-700 file:font-bold file:text-xs hover:file:bg-neutral-200 disabled:opacity-50" />
               {formData.beforePhoto && <img src={formData.beforePhoto} alt="Before" className="mt-2 h-20 w-20 object-cover rounded-xl" />}
             </div>
             <div>
               <label className="block text-xs font-black text-neutral-400 uppercase tracking-widest mb-1">After Photo</label>
-              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" onChange={handlePhotoUpload('afterPhoto')} className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-neutral-100 file:text-neutral-700 file:font-bold file:text-xs hover:file:bg-neutral-200" />
+              <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={processingPhotos} onChange={handlePhotoUpload('afterPhoto')} className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-neutral-100 file:text-neutral-700 file:font-bold file:text-xs hover:file:bg-neutral-200 disabled:opacity-50" />
               {formData.afterPhoto && <img src={formData.afterPhoto} alt="After" className="mt-2 h-20 w-20 object-cover rounded-xl" />}
             </div>
           </div>
           <div>
             <label className="block text-xs font-black text-neutral-400 uppercase tracking-widest mb-1">Additional Photos</label>
-            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={handlePhotoUpload('photos')} className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-neutral-100 file:text-neutral-700 file:font-bold file:text-xs hover:file:bg-neutral-200" />
-            <p className="mt-1 text-xs text-neutral-500">Up to 4 images per project, 2MB each.</p>
+            <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple disabled={processingPhotos} onChange={handlePhotoUpload('photos')} className="w-full text-sm file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-neutral-100 file:text-neutral-700 file:font-bold file:text-xs hover:file:bg-neutral-200 disabled:opacity-50" />
+            <p className="mt-1 text-xs text-neutral-500">{processingPhotos ? 'Optimizing selected images...' : 'Up to 4 optimized images per project, 3MB combined.'}</p>
             {formData.photos.length > 0 && (
               <div className="flex gap-2 mt-2 flex-wrap">
                 {formData.photos.map((p, i) => (
@@ -256,8 +294,8 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
           </div>
           <div className="flex gap-3 justify-end">
             <button type="button" onClick={() => setShowAddForm(false)} className="px-4 py-2 text-neutral-600 rounded-xl text-sm font-bold hover:bg-neutral-100">Cancel</button>
-            <button type="submit" disabled={saving} className="px-6 py-2 bg-[#F97316] text-white rounded-xl text-sm font-bold hover:bg-[#EA580C] disabled:opacity-50 shadow-sm">
-              {saving ? 'Saving...' : 'Add to Portfolio'}
+            <button type="submit" disabled={saving || processingPhotos} className="px-6 py-2 bg-[#F97316] text-white rounded-xl text-sm font-bold hover:bg-[#EA580C] disabled:opacity-50 shadow-sm">
+              {processingPhotos ? 'Preparing images...' : saving ? 'Saving...' : 'Add to Portfolio'}
             </button>
           </div>
         </form>

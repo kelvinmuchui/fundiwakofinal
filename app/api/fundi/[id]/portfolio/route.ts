@@ -7,7 +7,7 @@ import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 const portfolioCategories = ['general', 'repair', 'installation', 'renovation'] as const;
 const maxImageBytes = 2 * 1024 * 1024;
 const maxPortfolioImages = 4;
-const maxTotalImageBytes = 8 * 1024 * 1024;
+const maxTotalImageBytes = 3 * 1024 * 1024;
 
 function isImageDataUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false;
@@ -115,7 +115,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: `You can add up to ${maxPortfolioImages} photos per project` }, { status: 400 });
     }
     if (imageList.reduce((total, photo) => total + imageByteLength(photo), 0) > maxTotalImageBytes) {
-      return NextResponse.json({ error: 'The total size of portfolio photos must be 8MB or less' }, { status: 400 });
+      return NextResponse.json({ error: 'The total size of portfolio photos must be 3MB or less' }, { status: 400 });
     }
 
     const portfolioCollection = await getCollection('portfolio');
