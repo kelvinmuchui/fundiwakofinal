@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
+import WorkspaceRouteShell from "./components/WorkspaceRouteShell";
 import { Providers } from "../lib/providers";
 
 export const metadata: Metadata = {
@@ -39,7 +40,7 @@ export default function RootLayout({
       <body className="font-body antialiased overflow-x-hidden">
         <Providers>
           <Navbar />
-          <main className="app-content pt-28 overflow-x-hidden">{children}</main>
+          <main className="app-content pt-28 overflow-x-hidden"><WorkspaceRouteShell>{children}</WorkspaceRouteShell></main>
           <Footer />
         </Providers>
       </body>

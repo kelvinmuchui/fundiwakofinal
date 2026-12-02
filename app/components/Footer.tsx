@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { isWorkspaceDestination } from "./workspaceRoutes";
 
 const footerLinks = {
     services: [
@@ -69,8 +71,10 @@ const socialLinks = [
 
 export default function Footer() {
     const pathname = usePathname();
+    const { data: session } = useSession();
+    const role = (session?.user as { role?: string } | undefined)?.role;
 
-    if (pathname === "/dashboard" || pathname === "/fundi/dashboard") {
+    if (pathname === "/dashboard" || pathname === "/fundi/dashboard" || isWorkspaceDestination(pathname, role)) {
         return null;
     }
 

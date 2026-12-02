@@ -250,13 +250,13 @@ export default function FundiDashboard() {
   return (
     <div className="fundi-dashboard-shell flex min-h-screen bg-neutral-50 text-secondary-900">
       {mobileNavOpen && <button type="button" className="fixed inset-0 z-30 bg-secondary-950/60 lg:hidden" onClick={() => setMobileNavOpen(false)} aria-label="Close dashboard navigation" />}
-      <aside className={`${mobileNavOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-40 flex w-72 flex-col bg-secondary-950 px-4 py-5 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:translate-x-0`}>
+      <aside className={`${mobileNavOpen ? "translate-x-0" : "-translate-x-full"} fixed inset-y-0 left-0 z-40 flex h-dvh w-72 flex-col overflow-hidden bg-secondary-950 px-4 py-5 text-white transition-transform duration-200 lg:sticky lg:top-0 lg:h-dvh lg:w-64 lg:translate-x-0`}>
         <Link href="/fundi/dashboard" className="mb-8 flex items-center gap-3 px-2">
           <span className="gradient-primary flex h-11 w-11 items-center justify-center rounded-2xl text-white shadow-lg shadow-black/20"><Hammer size={22} /></span>
           <span className="font-heading text-xl font-extrabold tracking-tight">Fundi<span className="text-primary-400">Wako</span><span className="mt-0.5 block text-[10px] font-medium tracking-[0.18em] text-white/55">CONNECT · WORK · GROW</span></span>
         </Link>
         <p className="px-3 pb-3 text-[10px] font-bold uppercase tracking-[0.2em] text-white/40">Your workspace</p>
-        <nav className="space-y-4">
+        <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1">
           {(["Workspace", "Business", "Opportunities", "Account"] as const).map((group) => (
             <div key={group}>
               <p className="px-3 pb-1 text-[9px] font-bold uppercase tracking-[0.18em] text-white/40">{group}</p>

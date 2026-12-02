@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSession, signOut } from "next-auth/react";
 import { usePathname } from "next/navigation";
 import { MessageSquare } from "lucide-react";
+import { isWorkspaceDestination } from "./workspaceRoutes";
 
 const navLinks = [
     { name: "Home", href: "/" },
@@ -83,7 +84,7 @@ export default function Navbar() {
 
     const messageBadge = unreadMessages > 99 ? '99+' : unreadMessages;
 
-    if (isAdminPage || pathname === "/dashboard" || pathname === "/fundi/dashboard") {
+    if (isAdminPage || pathname === "/dashboard" || pathname === "/fundi/dashboard" || isWorkspaceDestination(pathname, user?.role)) {
         return null;
     }
 
