@@ -2,16 +2,16 @@ import Link from "next/link";
 
 const footerLinks = {
     services: [
-        { name: "Plumbing", href: "#" },
-        { name: "Electrical", href: "#" },
-        { name: "Carpentry", href: "#" },
-        { name: "Painting", href: "#" },
-        { name: "Masonry", href: "#" },
-        { name: "Cleaning", href: "#" },
+        { name: "Plumbing", href: "/search?service=Plumbing" },
+        { name: "Electrical", href: "/search?service=Electrical" },
+        { name: "Carpentry", href: "/search?service=Carpentry" },
+        { name: "Painting", href: "/search?service=Painting" },
+        { name: "Masonry", href: "/search?service=Masonry" },
+        { name: "Cleaning", href: "/search?service=Cleaning" },
     ],
     company: [
         { name: "About Us", href: "/" },
-        { name: "How It Works", href: "#how-it-works" },
+        { name: "How It Works", href: "/#how-it-works" },
         { name: "Pricing", href: "/pricing" },
         { name: "Careers", href: "/hire-fundis" },
         { name: "Blog", href: "/blog" },

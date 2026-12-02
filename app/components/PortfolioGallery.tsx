@@ -48,6 +48,34 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
 
   useEffect(() => { void fetchPortfolio(); }, [fetchPortfolio]);
 
+  const readAndCompressImage = (file: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('Unable to read selected image'));
+      reader.onload = () => {
+        const result = typeof reader.result === 'string' ? reader.result : '';
+        if (!result) return reject(new Error('Unable to read selected image'));
+        if (file.size <= 1.5 * 1024 * 1024 || file.type === 'image/gif') {
+          return resolve(result);
+        }
+        const img = new Image();
+        img.onerror = () => reject(new Error('Unable to process selected image'));
+        img.onload = () => {
+          const maxDim = 1600;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return resolve(result);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL('image/jpeg', 0.82));
+        };
+        img.src = result;
+      };
+      reader.readAsDataURL(file);
+    });
+
   const handlePhotoUpload = (field: 'beforePhoto' | 'afterPhoto' | 'photos') => (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
     e.target.value = '';
@@ -65,22 +93,11 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
       setErrorMessage('Choose a JPEG, PNG, GIF, or WebP image.');
       return;
     }
-    if (files.some((file) => file.size > 2 * 1024 * 1024)) {
-      setErrorMessage('Each portfolio image must be 2MB or smaller.');
-      return;
-    }
     if (selectedFiles.length < files.length) {
-      setErrorMessage('A project can include up to 4 images, 2MB each.');
+      setErrorMessage('A project can include up to 4 images.');
     }
 
-    Promise.all(selectedFiles.map((file) => new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => typeof reader.result === 'string'
-        ? resolve(reader.result)
-        : reject(new Error('Unable to read selected image'));
-      reader.onerror = () => reject(new Error('Unable to read selected image'));
-      reader.readAsDataURL(file);
-    }))).then((images) => {
+    Promise.all(selectedFiles.map(readAndCompressImage)).then((images) => {
       setFormData((previous) => {
         if (field === 'photos') return { ...previous, photos: [...previous.photos, ...images] };
         return { ...previous, [field]: images[0] ?? previous[field] };

@@ -89,3 +89,43 @@ export async function GET(
     return NextResponse.json({ error: 'Failed to retrieve certificate' }, { status: 500 });
   }
 }
+
+export async function DELETE(
+  _request: NextRequest,
+  { params }: { params: Promise<{ certificateId: string }> },
+) {
+  try {
+    const session = await getServerSession(authOptions);
+    const sessionUser = session?.user as { email?: string; role?: string } | undefined;
+    if (!sessionUser?.email || sessionUser.role !== 'fundi') {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { certificateId } = await params;
+    if (!ObjectId.isValid(certificateId)) {
+      return NextResponse.json({ error: 'Invalid certificate ID' }, { status: 400 });
+    }
+
+    const users = await getCollection('users');
+    const fundi = await users.findOne(
+      { email: sessionUser.email, role: 'fundi' },
+      { projection: { _id: 1 } },
+    );
+    if (!fundi) return NextResponse.json({ error: 'Fundi not found' }, { status: 404 });
+
+    const fundiCertificates = await getCollection<StoredCertificate>('fundi_certificates');
+    const result = await fundiCertificates.deleteOne({
+      _id: new ObjectId(certificateId),
+      fundiId: fundi._id,
+    });
+
+    if (result.deletedCount === 0) {
+      return NextResponse.json({ error: 'Certificate not found or cannot be deleted' }, { status: 404 });
+    }
+
+    return NextResponse.json({ message: 'Certificate deleted' });
+  } catch (error) {
+    console.error('Error deleting fundi certificate:', error);
+    return NextResponse.json({ error: 'Failed to delete certificate' }, { status: 500 });
+  }
+}

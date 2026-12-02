@@ -25,8 +25,18 @@ function imageByteLength(value: string) {
 
 async function isFundiOwner(id: string) {
   const session = await getServerSession(authOptions);
-  const user = session?.user as { id?: string; role?: string } | undefined;
-  return user?.role === 'fundi' && user.id === id;
+  const user = session?.user as { id?: string; email?: string; role?: string } | undefined;
+  if (!user || user.role !== 'fundi') return false;
+  if (user.id === id) return true;
+  if (user.email && ObjectId.isValid(id)) {
+    const usersCollection = await getCollection('users');
+    const fundi = await usersCollection.findOne(
+      { _id: new ObjectId(id), email: user.email, role: 'fundi' },
+      { projection: { _id: 1 } }
+    );
+    return Boolean(fundi);
+  }
+  return false;
 }
 
 // GET /api/fundi/[id]/portfolio - Get portfolio items for a fundi
@@ -86,16 +96,19 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       return NextResponse.json({ error: 'Invalid portfolio category' }, { status: 400 });
     }
 
+    const normalizedBefore = beforePhoto === null ? undefined : beforePhoto;
+    const normalizedAfter = afterPhoto === null ? undefined : afterPhoto;
+    const normalizedPhotos = Array.isArray(photos) ? photos : [];
+
     if (
-      (beforePhoto !== undefined && beforePhoto !== '' && !isImageDataUrl(beforePhoto)) ||
-      (afterPhoto !== undefined && afterPhoto !== '' && !isImageDataUrl(afterPhoto)) ||
-      !Array.isArray(photos) ||
-      !photos.every(isImageDataUrl)
+      (normalizedBefore !== undefined && normalizedBefore !== '' && !isImageDataUrl(normalizedBefore)) ||
+      (normalizedAfter !== undefined && normalizedAfter !== '' && !isImageDataUrl(normalizedAfter)) ||
+      !normalizedPhotos.every(isImageDataUrl)
     ) {
       return NextResponse.json({ error: 'Portfolio photos must be valid JPEG, PNG, GIF, or WebP images under 2MB each' }, { status: 400 });
     }
 
-    const imageList = [beforePhoto, afterPhoto, ...photos].filter(
+    const imageList = [normalizedBefore, normalizedAfter, ...normalizedPhotos].filter(
       (photo): photo is string => typeof photo === 'string' && photo.length > 0,
     );
     if (imageList.length > maxPortfolioImages) {
@@ -112,9 +125,9 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       title: title.trim(),
       description: description.trim(),
       category,
-      beforePhoto: typeof beforePhoto === 'string' && beforePhoto ? beforePhoto : null,
-      afterPhoto: typeof afterPhoto === 'string' && afterPhoto ? afterPhoto : null,
-      photos,
+      beforePhoto: typeof normalizedBefore === 'string' && normalizedBefore ? normalizedBefore : null,
+      afterPhoto: typeof normalizedAfter === 'string' && normalizedAfter ? normalizedAfter : null,
+      photos: normalizedPhotos,
       createdAt: new Date(),
       updatedAt: new Date(),
     };

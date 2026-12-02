@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import PortfolioGallery from '../../components/PortfolioGallery';
+import FundiCertificatesSection from '../../components/FundiCertificatesSection';
 import ReviewSection from '../../components/ReviewSection';
 import { FUNDI_SERVICE_CATALOG } from '@/lib/serviceCatalog';
 
@@ -681,6 +682,9 @@ export default function FundiProfile() {
                                     {publicProfileId && (
                                         <PortfolioGallery fundiId={publicProfileId} isOwner={true} />
                                     )}
+
+                                    {/* Certificates - Owner Mode */}
+                                    <FundiCertificatesSection />
                                 </div>
 
                                 {/* Right Column */}

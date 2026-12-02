@@ -85,9 +85,9 @@ export default async function Home() {
           </div>
 
           <div className="text-center mt-12">
-            <button className="btn-secondary">
+            <Link href="/search" className="btn-secondary">
               View All Services
-            </button>
+            </Link>
           </div>
         </div>
       </section>

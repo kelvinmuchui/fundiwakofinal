@@ -141,7 +141,7 @@ export default function Navbar() {
                                 href="/messages"
                                 aria-label={unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Messages"}
                                 title="Messages"
-                                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-white/90 transition-colors hover:bg-white/10 hover:text-white"
+                                className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${isScrolled ? "text-gray-800 hover:bg-primary-50 hover:text-primary-600" : "text-white/90 hover:bg-white/10 hover:text-white"}`}
                             >
                                 <MessageSquare size={21} strokeWidth={2} aria-hidden="true" />
                                 {unreadMessages > 0 && (

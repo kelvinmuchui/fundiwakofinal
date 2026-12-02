@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { Bell, BriefcaseBusiness, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, FileText, Image as ImageIcon, LayoutDashboard, Mail, MapPin, Menu, Settings, Star, Upload, UserRound, X, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Bell, BriefcaseBusiness, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, FileText, Image as ImageIcon, LayoutDashboard, Mail, MapPin, Menu, Settings, Star, UserRound, X, type LucideIcon } from "lucide-react";
 import PortfolioGallery from "../../components/PortfolioGallery";
+import FundiCertificatesSection from "../../components/FundiCertificatesSection";
 
 type Booking = {
   _id: string;
@@ -69,6 +70,7 @@ const statusStyles: Record<string, string> = {
 const navigation = [
   { label: "Overview", href: "/fundi/dashboard", icon: LayoutDashboard },
   { label: "Bookings", href: "/fundi/dashboard#bookings", icon: BriefcaseBusiness },
+  { label: "Certificates", href: "/fundi/dashboard#certificates", icon: FileText },
   { label: "Portfolio", href: "/fundi/dashboard#portfolio", icon: ImageIcon },
   { label: "Messages", href: "/messages", icon: Mail },
   { label: "My profile", href: "/fundi/profile", icon: UserRound },
@@ -81,9 +83,6 @@ export default function FundiDashboard() {
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [ratingSummary, setRatingSummary] = useState<RatingSummary | null>(null);
-  const [certificateMessage, setCertificateMessage] = useState("");
-  const [certificateError, setCertificateError] = useState("");
-  const [uploadingCertificates, setUploadingCertificates] = useState(false);
   const [unreadMessages, setUnreadMessages] = useState(0);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -176,35 +175,6 @@ export default function FundiDashboard() {
       window.alert(error instanceof Error ? error.message : "Could not update this booking.");
     } finally {
       setActionLoading(null);
-    }
-  };
-
-  const uploadCertificates = async (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const selectedFiles = input.files;
-    if (!selectedFiles?.length) return;
-
-    setUploadingCertificates(true);
-    setCertificateError("");
-    setCertificateMessage("");
-    const formData = new FormData();
-    Array.from(selectedFiles).forEach((file) => formData.append("certificates", file));
-
-    try {
-      const response = await fetch("/api/fundi/certificates", { method: "POST", body: formData });
-      const data = await response.json();
-      if (!response.ok) {
-        setCertificateError(data.error || "Could not upload certificates.");
-        return;
-      }
-      setCertificates((current) => [...data.certificates, ...current]);
-      setCertificateMessage("Certificates uploaded successfully.");
-    } catch (error) {
-      console.error("Error uploading fundi certificates:", error);
-      setCertificateError("Could not upload certificates. Please try again.");
-    } finally {
-      setUploadingCertificates(false);
-      input.value = "";
     }
   };
 
@@ -325,60 +295,12 @@ export default function FundiDashboard() {
               </div>
             </section>
 
-            <section className="mt-6 rounded-2xl border border-neutral-200 bg-white shadow-sm">
-              <div className="flex flex-col justify-between gap-4 border-b border-neutral-100 px-5 py-5 sm:flex-row sm:items-center sm:px-6">
-                <div>
-                  <h2 className="font-heading text-lg font-bold">My certificates</h2>
-                  <p className="mt-1 text-xs text-neutral-500">View certificates submitted with your application or add new ones.</p>
-                </div>
-                <label className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary-500 px-4 py-3 text-sm font-semibold text-white hover:bg-primary-600 ${uploadingCertificates ? "pointer-events-none opacity-60" : ""}`}>
-                  <Upload size={16} />
-                  {uploadingCertificates ? "Uploading..." : "Add certificates"}
-                  <input
-                    type="file"
-                    className="sr-only"
-                    accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                    multiple
-                    disabled={uploadingCertificates}
-                    onChange={uploadCertificates}
-                  />
-                </label>
-              </div>
-              <div className="px-5 py-4 sm:px-6">
-                <p className="mb-4 text-xs text-neutral-500">PDF, JPG, or PNG files; up to 5 files and 4 MB per upload.</p>
-                {certificateError && <p role="alert" className="mb-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{certificateError}</p>}
-                {certificateMessage && <p role="status" className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{certificateMessage}</p>}
-                {certificates.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-neutral-200 px-4 py-8 text-center">
-                    <FileText className="mx-auto text-neutral-300" size={28} />
-                    <p className="mt-2 text-sm font-semibold text-neutral-600">No certificates added yet</p>
-                    <p className="mt-1 text-xs text-neutral-400">Upload a certificate to help clients trust your experience.</p>
-                  </div>
-                ) : (
-                  <ul className="grid gap-3 sm:grid-cols-2">
-                    {certificates.map((certificate) => (
-                      <li key={certificate.id} className="flex min-w-0 items-center gap-3 rounded-xl border border-neutral-100 bg-neutral-50 p-3">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-primary-600"><FileText size={19} /></span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm font-semibold text-neutral-800">{certificate.filename}</p>
-                          <p className="mt-1 text-xs text-neutral-400">
-                            {certificate.size ? `${Math.ceil(certificate.size / 1024)} KB` : certificate.contentType || "Certificate"}
-                          </p>
-                        </div>
-                        <a
-                          href={certificate.url || `/api/fundi/certificates/${encodeURIComponent(certificate.id)}`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="shrink-0 rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs font-semibold text-primary-700 hover:bg-primary-50"
-                        >
-                          View
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </section>
+            <div className="mt-6">
+              <FundiCertificatesSection
+                initialCertificates={certificates}
+                onCertificatesChange={setCertificates}
+              />
+            </div>
 
             {profile._id && (
               <section id="portfolio" className="mt-6">
