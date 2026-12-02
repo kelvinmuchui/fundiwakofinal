@@ -83,7 +83,7 @@ export default function Navbar() {
 
     const messageBadge = unreadMessages > 99 ? '99+' : unreadMessages;
 
-    if (isAdminPage) {
+    if (isAdminPage || pathname === "/dashboard" || pathname === "/fundi/dashboard") {
         return null;
     }
 

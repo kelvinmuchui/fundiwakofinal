@@ -39,7 +39,7 @@ export default function RootLayout({
       <body className="font-body antialiased overflow-x-hidden">
         <Providers>
           <Navbar />
-          <main className="pt-28 overflow-x-hidden">{children}</main>
+          <main className="app-content pt-28 overflow-x-hidden">{children}</main>
           <Footer />
         </Providers>
       </body>

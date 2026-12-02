@@ -4,20 +4,17 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signIn, getSession } from 'next-auth/react';
-import { Eye, EyeOff } from 'lucide-react';
 
 export default function AuthPage() {
   const [activeTab, setActiveTab] = useState<'signin' | 'signup'>('signin');
   const [selectedRole, setSelectedRole] = useState<'client' | 'fundi' | 'admin' | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
-  const [showSignUpPassword, setShowSignUpPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const router = useRouter();
 
   // Sign In State
   const [signInData, setSignInData] = useState({
-    identifier: '',
+    email: '',
     password: '',
   });
 
@@ -39,13 +36,13 @@ export default function AuthPage() {
 
     try {
       const result = await signIn('credentials', {
-        identifier: signInData.identifier,
+        email: signInData.email,
         password: signInData.password,
         redirect: false,
       });
 
       if (result?.error) {
-        setError('Invalid email/phone number or password');
+        setError('Invalid email or password');
       } else {
         const session = await getSession();
         const userRole = (session?.user as { role?: string } | undefined)?.role;
@@ -54,7 +51,7 @@ export default function AuthPage() {
         } else if (userRole === 'fundi') {
           router.push('/fundi/dashboard');
         } else {
-          router.push('/dashboard');
+          router.push('/');
         }
       }
     } catch {
@@ -66,15 +63,15 @@ export default function AuthPage() {
 
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setIsLoading(true);
     setError('');
 
     // Validate passwords match
     if (signUpData.password !== signUpData.confirmPassword) {
       setError('Passwords do not match');
+      setIsLoading(false);
       return;
     }
-
-    setIsLoading(true);
 
     if (signUpData.password.length < 8) {
       setError('Password must be at least 8 characters long');
@@ -228,18 +225,17 @@ export default function AuthPage() {
                   <h3 className="text-xl font-heading font-bold text-gray-900">Sign In</h3>
 
                   <div>
-                    <label htmlFor="signin-identifier" className="block text-sm font-medium text-gray-700 mb-2">
-                      Email or Phone Number
+                    <label htmlFor="signin-email" className="block text-sm font-medium text-gray-700 mb-2">
+                      Email Address
                     </label>
                     <input
-                      id="signin-identifier"
-                      type="text"
+                      id="signin-email"
+                      type="email"
                       required
-                      autoComplete="username"
-                      value={signInData.identifier}
-                      onChange={(e) => setSignInData({ ...signInData, identifier: e.target.value })}
+                      value={signInData.email}
+                      onChange={(e) => setSignInData({ ...signInData, email: e.target.value })}
                       className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                      placeholder="you@example.com or 0712345678"
+                      placeholder="you@example.com"
                     />
                   </div>
 
@@ -342,8 +338,6 @@ export default function AuthPage() {
                         id="signup-email"
                         type="email"
                         required
-                        maxLength={254}
-                        autoComplete="email"
                         value={signUpData.email}
                         onChange={(e) => setSignUpData({ ...signUpData, email: e.target.value })}
                         className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
@@ -359,15 +353,11 @@ export default function AuthPage() {
                         id="signup-phone"
                         type="tel"
                         required
-                        autoComplete="tel"
-                        pattern="(?:0|\+?254)[\s().-]*[17](?:[\s().-]*[0-9]){8}"
-                        title="Enter a valid Kenyan mobile number, e.g. 0712345678 or +254712345678"
                         value={signUpData.phone}
                         onChange={(e) => setSignUpData({ ...signUpData, phone: e.target.value })}
                         className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                        placeholder="0712345678 or +254712345678"
+                        placeholder="0712345678"
                       />
-                      <p className="mt-1 text-xs text-gray-500">You can use this number to sign in.</p>
                     </div>
 
                     <div>
@@ -389,75 +379,30 @@ export default function AuthPage() {
                       <label htmlFor="signup-password" className="block text-sm font-medium text-gray-700 mb-2">
                         Password
                       </label>
-                      <div className="relative">
-                        <input
-                          id="signup-password"
-                          type={showSignUpPassword ? 'text' : 'password'}
-                          required
-                          value={signUpData.password}
-                          onChange={(e) => setSignUpData({ ...signUpData, password: e.target.value })}
-                          className="w-full px-4 py-3 pr-12 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                          placeholder="••••••••"
-                          autoComplete="new-password"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowSignUpPassword((visible) => !visible)}
-                          className="absolute inset-y-0 right-0 flex items-center px-4 text-gray-500 hover:text-gray-800"
-                          aria-label={showSignUpPassword ? 'Hide password' : 'Show password'}
-                          aria-pressed={showSignUpPassword}
-                        >
-                          {showSignUpPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                        </button>
-                      </div>
+                      <input
+                        id="signup-password"
+                        type="password"
+                        required
+                        value={signUpData.password}
+                        onChange={(e) => setSignUpData({ ...signUpData, password: e.target.value })}
+                        className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        placeholder="••••••••"
+                      />
                     </div>
 
                     <div>
                       <label htmlFor="signup-confirm" className="block text-sm font-medium text-gray-700 mb-2">
                         Confirm Password
                       </label>
-                      <div className="relative">
-                        <input
-                          id="signup-confirm"
-                          type={showConfirmPassword ? 'text' : 'password'}
-                          required
-                          value={signUpData.confirmPassword}
-                          onChange={(e) => setSignUpData({ ...signUpData, confirmPassword: e.target.value })}
-                          className={`w-full px-4 py-3 pr-12 rounded-lg border focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent ${
-                            signUpData.confirmPassword && signUpData.password !== signUpData.confirmPassword
-                              ? 'border-red-500'
-                              : 'border-gray-300'
-                          }`}
-                          placeholder="••••••••"
-                          autoComplete="new-password"
-                          aria-invalid={Boolean(signUpData.confirmPassword && signUpData.password !== signUpData.confirmPassword)}
-                          aria-describedby="signup-password-match"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowConfirmPassword((visible) => !visible)}
-                          className="absolute inset-y-0 right-0 flex items-center px-4 text-gray-500 hover:text-gray-800"
-                          aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                          aria-pressed={showConfirmPassword}
-                        >
-                          {showConfirmPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                        </button>
-                      </div>
-                      <p
-                        id="signup-password-match"
-                        aria-live="polite"
-                        className={`mt-2 text-sm ${
-                          signUpData.confirmPassword && signUpData.password !== signUpData.confirmPassword
-                            ? 'text-red-600'
-                            : 'text-green-700'
-                        }`}
-                      >
-                        {signUpData.confirmPassword
-                          ? signUpData.password === signUpData.confirmPassword
-                            ? 'Passwords match.'
-                            : 'Alert: passwords do not match.'
-                          : ''}
-                      </p>
+                      <input
+                        id="signup-confirm"
+                        type="password"
+                        required
+                        value={signUpData.confirmPassword}
+                        onChange={(e) => setSignUpData({ ...signUpData, confirmPassword: e.target.value })}
+                        className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        placeholder="••••••••"
+                      />
                     </div>
                   </div>
 
@@ -473,9 +418,9 @@ export default function AuthPage() {
                     />
                     <label htmlFor="accept-terms" className="text-sm text-gray-600">
                       I agree to the{' '}
-                      <Link href="/legal/terms-of-service" className="text-primary-600 hover:underline">Terms of Service</Link>
+                      <Link href="/legal/terms" className="text-primary-600 hover:underline">Terms of Service</Link>
                       {' '}and{' '}
-                      <Link href="/legal/privacy-policy" className="text-primary-600 hover:underline">Privacy Policy</Link>
+                      <Link href="/legal/privacy" className="text-primary-600 hover:underline">Privacy Policy</Link>
                     </label>
                   </div>
 

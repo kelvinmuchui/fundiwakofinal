@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 
 const footerLinks = {
     services: [
@@ -65,6 +68,12 @@ const socialLinks = [
 ];
 
 export default function Footer() {
+    const pathname = usePathname();
+
+    if (pathname === "/dashboard" || pathname === "/fundi/dashboard") {
+        return null;
+    }
+
     return (
         <footer className="gradient-secondary text-white">
             <div className="container-max px-4 sm:px-6 lg:px-8">

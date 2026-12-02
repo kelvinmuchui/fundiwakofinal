@@ -243,6 +243,10 @@
 }
 
 @layer utilities {
+  .app-content:has(> .fundi-dashboard-shell, > .client-dashboard-shell) {
+    padding-top: 0;
+  }
+
   .text-balance {
     text-wrap: balance;
   }
