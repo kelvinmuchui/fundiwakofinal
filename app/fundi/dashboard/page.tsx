@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { Bell, BriefcaseBusiness, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, FileText, LayoutDashboard, Mail, MapPin, Menu, Settings, Star, Upload, UserRound, X, type LucideIcon } from "lucide-react";
+import { Bell, BriefcaseBusiness, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, FileText, Image as ImageIcon, LayoutDashboard, Mail, MapPin, Menu, Settings, Star, Upload, UserRound, X, type LucideIcon } from "lucide-react";
+import PortfolioGallery from "../../components/PortfolioGallery";
 
 type Booking = {
   _id: string;
@@ -68,6 +69,7 @@ const statusStyles: Record<string, string> = {
 const navigation = [
   { label: "Overview", href: "/fundi/dashboard", icon: LayoutDashboard },
   { label: "Bookings", href: "/fundi/dashboard#bookings", icon: BriefcaseBusiness },
+  { label: "Portfolio", href: "/fundi/dashboard#portfolio", icon: ImageIcon },
   { label: "Messages", href: "/messages", icon: Mail },
   { label: "My profile", href: "/fundi/profile", icon: UserRound },
 ];
@@ -298,14 +300,14 @@ export default function FundiDashboard() {
                                   type="button"
                                   disabled={actionLoading === booking._id || !Number.isInteger(Number(quoteValue)) || Number(quoteValue) <= 0}
                                   onClick={() => void updateBooking(booking._id, "accepted", Number(quoteValue))}
-                                  className="rounded-xl bg-primary-500 px-3 py-2 text-xs font-bold text-white hover:bg-primary-600 disabled:opacity-50"
+                                  className="rounded-xl bg-orange-500 px-3 py-2 text-xs font-bold text-white hover:bg-orange-600 disabled:opacity-50"
                                 >
                                   {actionLoading === booking._id ? "..." : `Accept · KES ${Number(quoteValue || 0).toLocaleString()}`}
                                 </button>
                                 <button type="button" onClick={() => setQuoteInputId(null)} className="rounded-xl border border-neutral-200 px-3 py-2 text-xs font-bold text-neutral-600">Cancel</button>
                               </div>
                             ) : (
-                              <button type="button" onClick={() => setQuoteInputId(booking._id)} className="rounded-xl bg-amber-700 px-3 py-2 text-xs font-bold text-white hover:bg-primary-600">
+                              <button type="button" onClick={() => setQuoteInputId(booking._id)} className="rounded-xl bg-orange-500 px-3 py-2 text-xs font-bold text-white hover:bg-orange-600">
                                 Accept with payable quote
                               </button>
                             )}
@@ -377,6 +379,12 @@ export default function FundiDashboard() {
                 )}
               </div>
             </section>
+
+            {profile._id && (
+              <section id="portfolio" className="mt-6">
+                <PortfolioGallery fundiId={profile._id} isOwner={true} />
+              </section>
+            )}
           </main>
 
           <aside className="grid content-start gap-5">
@@ -413,7 +421,7 @@ export default function FundiDashboard() {
             </section>
             <section className="rounded-2xl border border-neutral-200 bg-white p-5 shadow-sm"><div className="flex items-center justify-between"><h2 className="font-heading font-bold">Profile strength</h2><span className="text-sm font-bold text-primary-600">{profileStrength}%</span></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-neutral-100"><div className="h-full rounded-full bg-primary-500 transition-all" style={{ width: `${profileStrength}%` }} /></div><p className="mt-3 text-xs leading-5 text-neutral-500">Complete your profile to appear more often in client searches.</p><Link href="/fundi/profile" className="mt-4 inline-flex items-center text-xs font-bold text-primary-600">Improve profile <ChevronRight size={14} /></Link></section>
             <section className="rounded-2xl bg-secondary-500 p-5 text-white"><div className="flex items-center justify-between"><p className="text-xs font-semibold text-black">This month</p><CircleDollarSign size={19} className="text-primary-300" /></div><p className="mt-3 text-3xl font-heading font-bold text-black">KES 0</p><p className="mt-1 text-xs font-medium text-black">Completed job earnings</p><div className="mt-5 flex h-12 items-end gap-1.5" aria-hidden="true">{[35, 52, 44, 62, 48, 76, 58].map((height, index) => <span key={index} className="flex-1 rounded-t bg-primary-400/60" style={{ height: `${height}%` }} />)}</div><p className="mt-3 text-[11px] leading-5 text-black">Earnings tracking will update when clients pay through FundiWako.</p></section>
-            <section className="rounded-2xl border border-primary-100 bg-primary-50 p-5"><div className="flex items-center justify-between"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary-600"><Bell size={18} /></div><span className="text-xs font-bold text-primary-700">{profile.isVerified ? "Verified" : "Pending"}</span></div><h2 className="mt-4 font-heading font-bold">Build client trust</h2><p className="mt-2 text-xs leading-5 text-neutral-600">Add recent work photos and complete your verification to stand out to clients.</p><Link href="/fundi/profile" className="mt-4 inline-flex text-xs font-bold text-primary-700">Update portfolio <ChevronRight size={14} /></Link></section>
+            <section className="rounded-2xl border border-primary-100 bg-primary-50 p-5"><div className="flex items-center justify-between"><div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white text-primary-600"><Bell size={18} /></div><span className="text-xs font-bold text-primary-700">{profile.isVerified ? "Verified" : "Pending"}</span></div><h2 className="mt-4 font-heading font-bold">Build client trust</h2><p className="mt-2 text-xs leading-5 text-neutral-600">Add recent work photos and complete your verification to stand out to clients.</p><Link href="#portfolio" className="mt-4 inline-flex text-xs font-bold text-primary-700">Update portfolio <ChevronRight size={14} /></Link></section>
           </aside>
         </div>
       </div>

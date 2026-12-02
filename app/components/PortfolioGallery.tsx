@@ -99,6 +99,7 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
       const res = await fetch(`/api/fundi/${fundiId}/portfolio`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(formData),
       });
       const result = await res.json();
@@ -118,7 +119,10 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
   const handleDelete = async (itemId: string) => {
     if (!confirm('Delete this portfolio item?')) return;
     try {
-      const res = await fetch(`/api/fundi/${fundiId}/portfolio?itemId=${itemId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/fundi/${fundiId}/portfolio?itemId=${itemId}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || 'Unable to delete portfolio item');
       setItems(prev => prev.filter(i => i._id !== itemId));
@@ -152,15 +156,18 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
   }
 
   return (
-    <div className="bg-white rounded-[2rem] p-8 shadow-sm border border-neutral-100">
+    <div className="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-neutral-200">
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-2xl font-heading font-bold text-secondary-500 flex items-center gap-3">
-          <span className="w-10 h-10 bg-accent-100 rounded-2xl flex items-center justify-center text-xl">🎨</span>
+        <h3 className="text-2xl font-heading font-bold text-[#0b1c30] flex items-center gap-3">
+          <span className="w-10 h-10 bg-orange-50 text-[#F97316] rounded-2xl flex items-center justify-center text-xl">🎨</span>
           Portfolio
         </h3>
         {isOwner && (
-          <button onClick={() => setShowAddForm(!showAddForm)}
-            className="px-4 py-2 bg-primary-600 text-white rounded-xl text-sm font-bold hover:bg-primary-500 transition-colors flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAddForm(!showAddForm)}
+            className="px-4 py-2 bg-[#F97316] text-white rounded-xl text-sm font-bold hover:bg-[#EA580C] transition-colors flex items-center gap-2 shadow-sm"
+          >
             <span className="text-lg">+</span> Add Work
           </button>
         )}
@@ -231,8 +238,8 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
             )}
           </div>
           <div className="flex gap-3 justify-end">
-            <button type="button" onClick={() => setShowAddForm(false)} className="px-4 py-2 text-neutral-500 rounded-xl text-sm font-bold hover:bg-neutral-100">Cancel</button>
-            <button type="submit" disabled={saving} className="px-6 py-2 bg-primary-600 text-white rounded-xl text-sm font-bold hover:bg-primary-500 disabled:opacity-50">
+            <button type="button" onClick={() => setShowAddForm(false)} className="px-4 py-2 text-neutral-600 rounded-xl text-sm font-bold hover:bg-neutral-100">Cancel</button>
+            <button type="submit" disabled={saving} className="px-6 py-2 bg-[#F97316] text-white rounded-xl text-sm font-bold hover:bg-[#EA580C] disabled:opacity-50 shadow-sm">
               {saving ? 'Saving...' : 'Add to Portfolio'}
             </button>
           </div>
@@ -243,8 +250,8 @@ export default function PortfolioGallery({ fundiId, isOwner = false }: Portfolio
       {items.length > 0 && (
         <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
           {categories.map(cat => (
-            <button key={cat.value} onClick={() => setActiveFilter(cat.value)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeFilter === cat.value ? 'bg-primary-600 text-white shadow-lg shadow-primary-600/20' : 'bg-neutral-100 text-neutral-500 hover:bg-neutral-200'}`}>
+            <button key={cat.value} type="button" onClick={() => setActiveFilter(cat.value)}
+              className={`px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${activeFilter === cat.value ? 'bg-[#F97316] text-white shadow-md shadow-orange-500/20' : 'bg-neutral-100 text-neutral-600 hover:bg-neutral-200'}`}>
               {cat.label}
             </button>
           ))}

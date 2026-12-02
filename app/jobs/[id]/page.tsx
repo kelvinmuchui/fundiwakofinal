@@ -183,7 +183,7 @@ export default function MarketplaceJobPage() {
                     <p className="mt-4 whitespace-pre-wrap text-sm leading-6 text-neutral-700">{proposal.coverLetter}</p>
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
                       <span className="rounded-full bg-neutral-100 px-3 py-1 text-xs font-semibold capitalize text-neutral-700">{proposal.status}</span>
-                      {canReview && proposal.status === "pending" && <div className="flex gap-2"><button type="button" disabled={working} onClick={() => decideProposal(proposal, "rejected")} className="min-h-10 rounded-xl border border-neutral-300 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50">Decline</button><button type="button" disabled={working} onClick={() => decideProposal(proposal, "accepted")} className="min-h-10 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50">Accept and create contract</button></div>}
+                      {canReview && proposal.status === "pending" && <div className="flex gap-2"><button type="button" disabled={working} onClick={() => decideProposal(proposal, "rejected")} className="min-h-10 rounded-xl border border-neutral-300 px-4 text-sm font-semibold text-neutral-700 hover:bg-neutral-50 disabled:opacity-50">Decline</button><button type="button" disabled={working} onClick={() => decideProposal(proposal, "accepted")} className="min-h-10 rounded-xl bg-orange-500 px-4 text-sm font-semibold text-white hover:bg-orange-600 disabled:opacity-50">Accept and create contract</button></div>}
                     </div>
                   </article>
                 ))}

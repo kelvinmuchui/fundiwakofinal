@@ -131,7 +131,8 @@ export default function SearchBar({
     if (service.trim()) params.append("service", service.trim());
     if (location.trim()) params.append("location", location.trim());
 
-    router.push(`/search?${params.toString()}`);
+    const query = params.toString();
+    router.push(`/search${query ? `?${query}` : ""}#results`);
   };
 
   const handleServiceKeyDown = (e: React.KeyboardEvent) => {

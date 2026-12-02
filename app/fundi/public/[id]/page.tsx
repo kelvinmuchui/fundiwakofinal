@@ -260,8 +260,8 @@ export default function PublicFundiProfile() {
             <button key={tab.id} onClick={() => setActiveTab(tab.id)}
               className={`flex-1 py-3 px-4 rounded-xl text-sm font-bold transition-all flex items-center justify-center gap-2 ${
                 activeTab === tab.id
-                  ? 'bg-primary-600 text-white shadow-lg shadow-primary-600/20'
-                  : 'text-neutral-500 hover:bg-neutral-50'
+                  ? 'bg-[#F97316] text-white shadow-lg shadow-orange-500/20'
+                  : 'text-neutral-600 hover:bg-neutral-50'
               }`}>
               <span>{tab.icon}</span> {tab.label}
             </button>
@@ -360,6 +360,8 @@ export default function PublicFundiProfile() {
                     </div>
                   </div>
                 )}
+
+                <PortfolioGallery fundiId={profile._id} isOwner={false} />
               </>
             )}
 

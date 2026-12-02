@@ -208,7 +208,7 @@ export default function SearchPage({ searchParams }: SearchPageProps) {
         </div>
 
         {/* Main Results Area */}
-        <div className="flex-1">
+        <div id="results" className="flex-1">
           <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-6 mb-8">
             <div>
               <h2 className="text-2xl font-heading font-bold text-secondary-500">

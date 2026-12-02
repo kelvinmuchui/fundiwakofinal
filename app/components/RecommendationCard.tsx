@@ -156,7 +156,7 @@ export default function RecommendationCard({
             <button
               onClick={() => handleAction("accept")}
               disabled={isLoading}
-              className="px-3 py-1 bg-green-100 text-green-600 hover:bg-green-200 rounded font-medium text-xs disabled:opacity-50"
+              className="px-3 py-1 bg-orange-500 text-white hover:bg-orange-600 rounded font-medium text-xs disabled:opacity-50"
             >
               {isLoading ? "..." : "Accept"}
             </button>
