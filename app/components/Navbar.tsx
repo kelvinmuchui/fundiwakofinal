@@ -28,6 +28,8 @@ export default function Navbar() {
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
     const { data: session, status } = useSession();
     const pathname = usePathname();
+    const isHomePage = pathname === "/";
+    const useLightNavbar = isScrolled || isHomePage;
     const user = session?.user as { name?: string | null; role?: string } | undefined;
     const isFundi = user?.role === 'fundi';
     const visibleNavLinks = isFundi
@@ -89,13 +91,25 @@ export default function Navbar() {
     }
 
     return (
-        <nav
-            className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${isScrolled
-                ? "glass-light shadow-lg backdrop-blur-xl border-b border-white/10 bg-slate-950/95 py-3"
-                : "backdrop-blur-xl border-b border-white/10 bg-slate-950/80 py-5"
-                }`}
-        >
-            <div className="container-max px-4 sm:px-6 lg:px-8">
+        <>
+            {isHomePage && (
+                <div className="fixed inset-x-0 top-0 z-[60] h-8 bg-secondary-950 text-white">
+                    <div className="container-max flex h-full items-center justify-between px-4 text-[10px] font-medium sm:px-6 sm:text-xs lg:px-8">
+                        <span className="tracking-wide">Kenya <span className="mx-1 text-primary-400">•</span> Find. Connect. Work.</span>
+                        <div className="flex items-center gap-3 sm:gap-5">
+                            <Link href="/hire-fundis" className="transition-colors hover:text-primary-300">For Clients</Link>
+                            <Link href="/become-a-fundi" className="transition-colors hover:text-primary-300">For Fundis</Link>
+                        </div>
+                    </div>
+                </div>
+            )}
+            <nav
+                className={`fixed ${isHomePage ? "top-8" : "top-0"} left-0 right-0 z-50 transition-all duration-500 ${useLightNavbar
+                    ? "bg-white shadow-md border-b border-neutral-200 py-3"
+                    : "backdrop-blur-xl border-b border-white/10 bg-slate-950/80 py-5"
+                    }`}
+            >
+                <div className="container-max px-4 sm:px-6 lg:px-8">
                 <div className="flex items-center justify-between">
                     {/* Logo */}
                     <Link href={isFundi ? "/fundi/dashboard" : "/"} className="flex items-center gap-2 group">
@@ -115,7 +129,7 @@ export default function Navbar() {
                             </svg>
                         </div>
                         <div>
-                            <span className={`text-xl font-heading font-bold transition-colors duration-300 ${isScrolled ? "text-gray-900" : "text-white"}`}>
+                            <span className={`text-xl font-heading font-bold transition-colors duration-300 ${useLightNavbar ? "text-secondary-950" : "text-white"}`}>
                                 Fundi
                             </span>
                             <span className="text-xl font-heading font-bold gradient-text">
@@ -130,7 +144,7 @@ export default function Navbar() {
                             <a
                                 key={link.name}
                                 href={link.href}
-                                className={`text-sm font-medium transition-all duration-300 hover:text-primary-500 relative group ${isScrolled ? "text-gray-800 hover:text-primary-600" : "text-white/90"
+                                className={`text-sm font-medium transition-all duration-300 hover:text-primary-500 relative group ${useLightNavbar ? "text-gray-800 hover:text-primary-600" : "text-white/90"
                                     }`}
                             >
                                 {link.name}
@@ -142,7 +156,7 @@ export default function Navbar() {
                                 href="/messages"
                                 aria-label={unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : "Messages"}
                                 title="Messages"
-                                className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${isScrolled ? "text-gray-800 hover:bg-primary-50 hover:text-primary-600" : "text-white/90 hover:bg-white/10 hover:text-white"}`}
+                                className={`relative flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${useLightNavbar ? "text-gray-800 hover:bg-primary-50 hover:text-primary-600" : "text-white/90 hover:bg-white/10 hover:text-white"}`}
                             >
                                 <MessageSquare size={21} strokeWidth={2} aria-hidden="true" />
                                 {unreadMessages > 0 && (
@@ -163,7 +177,7 @@ export default function Navbar() {
                                 <>
                                         <Link
                                             href={profileHref}
-                                            className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all duration-300 ${isScrolled ? "hover:bg-primary-50 text-gray-800 hover:text-primary-600" : "hover:bg-white/10 text-white"}`}
+                                            className={`flex items-center gap-2 px-3 py-2 rounded-xl transition-all duration-300 ${useLightNavbar ? "hover:bg-primary-50 text-gray-800 hover:text-primary-600" : "hover:bg-white/10 text-white"}`}
                                         >
                                             <div className="w-8 h-8 rounded-lg bg-primary-500/20 flex items-center justify-center text-xs font-bold text-primary-500">
                                                 {user?.name?.charAt(0) || 'U'}
@@ -172,7 +186,7 @@ export default function Navbar() {
                                         </Link>
                                         <Link
                                             href={isFundi ? "/fundi/dashboard" : "/dashboard"}
-                                            className={`px-4 py-2 rounded-xl text-sm font-heading font-semibold transition-all duration-300 border-2 ${isScrolled
+                                            className={`px-4 py-2 rounded-xl text-sm font-heading font-semibold transition-all duration-300 border-2 ${useLightNavbar
                                                 ? "border-primary-500 text-primary-500 hover:bg-primary-500 hover:text-white"
                                                 : "border-white/30 text-white hover:bg-white/10"
                                                 }`}
@@ -182,7 +196,7 @@ export default function Navbar() {
                                         {!isFundi && (
                                         <Link
                                             href="/payments"
-                                            className={`px-4 py-2 rounded-xl text-sm font-heading font-semibold transition-all duration-300 ${isScrolled
+                                            className={`px-4 py-2 rounded-xl text-sm font-heading font-semibold transition-all duration-300 ${useLightNavbar
                                                 ? "text-gray-700 hover:text-primary-600 hover:bg-primary-50"
                                                 : "text-white/80 hover:text-white hover:bg-white/10"
                                                 }`}
@@ -199,7 +213,7 @@ export default function Navbar() {
                                 )}
                                 <button
                                     onClick={() => signOut()}
-                                    className={`flex items-center gap-2 rounded-xl transition-all duration-300 ${isFundi ? "px-3 py-2 text-sm font-semibold" : "p-2"} ${isScrolled ? "text-gray-600 hover:text-red-600 hover:bg-red-50" : "text-white/60 hover:text-white hover:bg-white/10"}`}
+                                    className={`flex items-center gap-2 rounded-xl transition-all duration-300 ${isFundi ? "px-3 py-2 text-sm font-semibold" : "p-2"} ${useLightNavbar ? "text-gray-600 hover:text-red-600 hover:bg-red-50" : "text-white/60 hover:text-white hover:bg-white/10"}`}
                                     title={isFundi ? "Logout" : "Sign Out"}
                                 >
                                     <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -212,7 +226,7 @@ export default function Navbar() {
                             <>
                                 <Link
                                     href="/auth"
-                                    className={`px-5 py-2.5 rounded-xl text-sm font-heading font-semibold transition-all duration-300 border-2 ${isScrolled
+                                    className={`px-5 py-2.5 rounded-xl text-sm font-heading font-semibold transition-all duration-300 border-2 ${useLightNavbar
                                         ? "border-primary-500 text-primary-500 hover:bg-primary-500 hover:text-white"
                                         : "border-white/30 text-white hover:bg-white/10"
                                         }`}
@@ -229,7 +243,7 @@ export default function Navbar() {
                     {/* Mobile Menu Button */}
                     <button
                         onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-                        className={`md:hidden p-2 rounded-lg transition-colors ${isScrolled ? "text-gray-800 hover:bg-gray-100" : "text-white hover:bg-white/10"
+                        className={`md:hidden p-2 rounded-lg transition-colors ${useLightNavbar ? "text-gray-800 hover:bg-gray-100" : "text-white hover:bg-white/10"
                             }`}
                         aria-label="Toggle menu"
                     >
@@ -361,6 +375,7 @@ export default function Navbar() {
                     </div>
                 </div>
             </div>
-        </nav>
+            </nav>
+        </>
     );
 }
