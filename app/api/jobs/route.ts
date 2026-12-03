@@ -30,7 +30,11 @@ export async function GET(request: NextRequest) {
     if (location) query.location = { $regex: escapeRegex(location), $options: 'i' };
 
     const jobsCollection = await getCollection<MarketplaceJob>('marketplace_jobs');
-    const jobs = await jobsCollection.find(query).sort({ createdAt: -1 }).limit(50).toArray();
+    const jobs = await jobsCollection
+      .find(query)
+      .sort({ createdAt: -1 })
+      .limit(user.role === 'admin' ? 500 : 50)
+      .toArray();
 
     return NextResponse.json({
       jobs: jobs.map((job) => ({ ...job, _id: job._id?.toString() })),

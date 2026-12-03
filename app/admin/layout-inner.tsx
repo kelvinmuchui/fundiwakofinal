@@ -272,7 +272,7 @@ export default function AdminLayoutInner({ children }: { children: React.ReactNo
   );
 
   return (
-    <div className="min-h-screen bg-[#f8f9ff] text-[#0b1c30]">
+    <div className="admin-dashboard-shell min-h-screen bg-[#f8f9ff] text-[#0b1c30]">
       {/* Desktop Fixed Dark Navy Sidebar */}
       <aside
         className="fixed bottom-0 left-0 top-0 z-40 hidden w-64 flex-col md:flex"

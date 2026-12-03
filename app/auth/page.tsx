@@ -50,8 +50,10 @@ export default function AuthPage() {
           router.push('/admin/dashboard');
         } else if (userRole === 'fundi') {
           router.push('/fundi/dashboard');
+        } else if (userRole === 'client') {
+          router.push('/dashboard');
         } else {
-          router.push('/');
+          setError('Your account role could not be verified. Please sign in again.');
         }
       }
     } catch {

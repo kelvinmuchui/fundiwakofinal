@@ -20,6 +20,38 @@ export type Testimonial = {
 
 let seeded = false;
 
+export async function ensureServiceExists(serviceTitle: string): Promise<string> {
+  const title = serviceTitle.trim();
+  if (!title || title.length > 80) {
+    throw new Error("Service title must be between 1 and 80 characters");
+  }
+
+  const services = await getCollection<Service>("services");
+  const existingService = await services.findOne({
+    title: { $regex: `^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" },
+  });
+
+  if (existingService) {
+    return existingService.title;
+  }
+
+  await services.updateOne(
+    { title },
+    {
+      $setOnInsert: {
+        title,
+        description: `${title} services and related work.`,
+        fundiCount: 0,
+        color: "gradient-primary",
+        iconName: "plumbing",
+      },
+    },
+    { upsert: true }
+  );
+
+  return title;
+}
+
 export async function ensureSeeded() {
   if (seeded) return;
   await seedSampleData();

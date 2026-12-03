@@ -55,6 +55,20 @@ interface MarketplaceJobItem {
   createdAt?: string;
 }
 
+interface ClientPostedJob {
+  _id: string;
+  title: string;
+  serviceCategory: string;
+  description: string;
+  location: string;
+  budgetType: 'fixed' | 'hourly';
+  budgetMin: number;
+  budgetMax: number;
+  status: 'open' | 'awarded' | 'cancelled' | 'completed';
+  proposalCount: number;
+  createdAt?: string;
+}
+
 interface BookingItem {
   _id: string;
   serviceType?: string;
@@ -96,6 +110,7 @@ interface AdminDashboardCache {
   users: User[];
   applications: WorkerApplication[];
   postings: CorporatePosting[];
+  clientJobs: ClientPostedJob[];
   internshipApplications: InternshipApplication[];
   overview: OverviewData;
 }
@@ -274,6 +289,7 @@ export default function AdminDashboardContent() {
   const [selectedInternshipApplication, setSelectedInternshipApplication] =
     useState<InternshipApplication | null>(null);
   const [postings, setPostings] = useState<CorporatePosting[]>([]);
+  const [clientJobs, setClientJobs] = useState<ClientPostedJob[]>([]);
   const [internshipApplications, setInternshipApplications] = useState<InternshipApplication[]>([]);
   const [overview, setOverview] = useState<OverviewData>(emptyOverview);
   const [searchQuery, setSearchQuery] = useState('');
@@ -299,6 +315,7 @@ export default function AdminDashboardContent() {
       setUsers(cachedData.users);
       setApplications(cachedData.applications);
       setPostings(cachedData.postings);
+      setClientJobs(cachedData.clientJobs ?? []);
       setInternshipApplications(cachedData.internshipApplications);
       setOverview(cachedData.overview);
       setLoading(false);
@@ -323,10 +340,11 @@ export default function AdminDashboardContent() {
   const fetchData = async ({ showLoading = false }: { showLoading?: boolean } = {}) => {
     if (showLoading) setLoading(true);
     try {
-      const [usersRes, appsRes, postingsRes, internshipAppsRes, overviewRes] = await Promise.all([
+      const [usersRes, appsRes, postingsRes, clientJobsRes, internshipAppsRes, overviewRes] = await Promise.all([
         fetch('/api/admin/users', { credentials: 'include' }),
         fetch('/api/admin/applications', { credentials: 'include' }),
         fetch('/api/admin/corporate-postings', { credentials: 'include' }),
+        fetch('/api/jobs', { credentials: 'include' }),
         fetch('/api/internship-applications', { credentials: 'include' }),
         fetch('/api/admin/overview', { credentials: 'include' }),
       ]);
@@ -334,22 +352,28 @@ export default function AdminDashboardContent() {
       const usersData = usersRes.ok ? await usersRes.json() : null;
       const appsData = appsRes.ok ? await appsRes.json() : null;
       const postsData = postingsRes.ok ? await postingsRes.json() : null;
+      const clientJobsData = clientJobsRes.ok ? await clientJobsRes.json() : null;
       const internshipAppsData = internshipAppsRes.ok ? await internshipAppsRes.json() : null;
       const overviewData: OverviewData | null = overviewRes.ok ? await overviewRes.json() : null;
+      const clientJobsDataItems: ClientPostedJob[] = Array.isArray(clientJobsData?.jobs)
+        ? clientJobsData.jobs
+        : [];
 
       if (usersData) setUsers(usersData);
       if (appsData) setApplications(appsData);
       if (postsData) setPostings(postsData);
+      if (clientJobsRes.ok && Array.isArray(clientJobsData?.jobs)) setClientJobs(clientJobsDataItems);
       if (internshipAppsData) setInternshipApplications(internshipAppsData);
       if (overviewData) setOverview(overviewData);
 
       setLastUpdated(new Date());
 
-      if (usersData && appsData && postsData && internshipAppsData && overviewData) {
+      if (usersData && appsData && postsData && clientJobsRes.ok && Array.isArray(clientJobsData?.jobs) && internshipAppsData && overviewData) {
         adminDashboardCache = {
           users: usersData,
           applications: appsData,
           postings: postsData,
+          clientJobs: clientJobsDataItems,
           internshipApplications: internshipAppsData,
           overview: overviewData,
           savedAt: Date.now(),
@@ -1307,34 +1331,36 @@ export default function AdminDashboardContent() {
 
       {/* POSTINGS TAB */}
       {activeTab === 'postings' && (
-        <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="border-b border-slate-200 bg-[#F8FAFC]">
-                <tr>
-                  <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Company</th>
-                  <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Contact</th>
-                  <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Service</th>
-                  <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Positions</th>
-                  <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {postings.map((post) => (
-                  <tr
-                    key={post._id}
-                    className="cursor-pointer transition-colors hover:bg-orange-50/40"
-                    onClick={() => setSelectedPost(post)}
-                  >
-                    <td className="px-6 py-4 text-sm font-semibold text-[#0b1c30]">{post.companyName}</td>
-                    <td className="px-6 py-4 text-sm text-slate-500">
-                      {post.contactName} · {post.contactEmail}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-slate-600">{post.serviceCategory}</td>
-                    <td className="px-6 py-4 text-sm text-slate-500">{post.positions}</td>
-                    <td className="px-6 py-4 text-sm">
-                      <span
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+        <div className="space-y-6">
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <div className="border-b border-slate-200/80 px-6 py-5">
+              <h2 className="text-lg font-bold text-[#0b1c30]">Company postings</h2>
+              <p className="mt-1 text-sm text-slate-500">Review and manage company-submitted service postings.</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="border-b border-slate-200 bg-[#F8FAFC]">
+                  <tr>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Company</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Contact</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Service</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Positions</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {postings.map((post) => (
+                    <tr
+                      key={post._id}
+                      className="cursor-pointer transition-colors hover:bg-orange-50/40"
+                      onClick={() => setSelectedPost(post)}
+                    >
+                      <td className="px-6 py-4 text-sm font-semibold text-[#0b1c30]">{post.companyName}</td>
+                      <td className="px-6 py-4 text-sm text-slate-500">{post.contactName} · {post.contactEmail}</td>
+                      <td className="px-6 py-4 text-sm text-slate-600">{post.serviceCategory}</td>
+                      <td className="px-6 py-4 text-sm text-slate-500">{post.positions}</td>
+                      <td className="px-6 py-4 text-sm">
+                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
                           post.status === 'new'
                             ? 'bg-blue-100 text-[#1E3A5F]'
                             : post.status === 'reviewed'
@@ -1342,16 +1368,72 @@ export default function AdminDashboardContent() {
                               : post.status === 'approved'
                                 ? 'bg-emerald-100 text-emerald-700'
                                 : 'bg-rose-100 text-rose-700'
-                        }`}
-                      >
-                        {post.status}
-                      </span>
-                    </td>
+                        }`}>{post.status}</span>
+                      </td>
+                    </tr>
+                  ))}
+                  {postings.length === 0 && (
+                    <tr><td colSpan={5} className="px-6 py-8 text-center text-sm text-slate-500">No company postings yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <div className="border-b border-slate-200/80 px-6 py-5">
+              <h2 className="text-lg font-bold text-[#0b1c30]">Client-posted jobs</h2>
+              <p className="mt-1 text-sm text-slate-500">Marketplace jobs posted directly by clients ({clientJobs.length} shown).</p>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="border-b border-slate-200 bg-[#F8FAFC]">
+                  <tr>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Job</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Service</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Location</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Budget</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Proposals</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Status</th>
+                    <th className="px-6 py-3.5 text-left text-xs font-bold uppercase tracking-wider text-slate-500">Posted</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {clientJobs.map((job) => (
+                    <tr key={job._id}>
+                      <td className="max-w-64 px-6 py-4">
+                        <p className="truncate text-sm font-semibold text-[#0b1c30]">{job.title}</p>
+                        <p className="mt-1 line-clamp-2 text-xs text-slate-500">{job.description}</p>
+                      </td>
+                      <td className="px-6 py-4 text-sm text-slate-600">{job.serviceCategory}</td>
+                      <td className="px-6 py-4 text-sm text-slate-500">{job.location}</td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-600">
+                        KES {job.budgetMin.toLocaleString()}–{job.budgetMax.toLocaleString()} / {job.budgetType}
+                      </td>
+                      <td className="px-6 py-4 text-sm text-slate-500">{job.proposalCount}</td>
+                      <td className="px-6 py-4 text-sm">
+                        <span className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          job.status === 'open'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : job.status === 'completed'
+                              ? 'bg-blue-100 text-blue-700'
+                              : job.status === 'awarded'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-slate-100 text-slate-600'
+                        }`}>{job.status}</span>
+                      </td>
+                      <td className="whitespace-nowrap px-6 py-4 text-sm text-slate-500">
+                        {job.createdAt ? formatReadableDate(job.createdAt) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                  {clientJobs.length === 0 && (
+                    <tr><td colSpan={7} className="px-6 py-8 text-center text-sm text-slate-500">No client-posted jobs yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
       )}
 
