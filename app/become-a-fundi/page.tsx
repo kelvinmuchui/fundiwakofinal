@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Eye, EyeOff } from "lucide-react";
 import { FUNDI_SERVICE_CATALOG } from "@/lib/serviceCatalog";
 
 export default function BecomeAFundi() {
@@ -11,6 +12,8 @@ export default function BecomeAFundi() {
     const [isSubmitting, setIsSubmitting] = useState(false);
     const [submitStatus, setSubmitStatus] = useState<{type: 'success' | 'error', message: string} | null>(null);
     const [currentStep, setCurrentStep] = useState(1);
+    const [showPassword, setShowPassword] = useState(false);
+    const [showConfirmPassword, setShowConfirmPassword] = useState(false);
     const steps = ['Account', 'Experience', 'Availability', 'Review'];
 
     // Form State
@@ -33,6 +36,7 @@ export default function BecomeAFundi() {
         skills: [] as string[],
     });
     const [currentSkillInput, setCurrentSkillInput] = useState("");
+    const passwordsMismatch = formData.confirmPassword.length > 0 && formData.password !== formData.confirmPassword;
 
     const handleSkillAdd = () => {
         if (currentSkillInput.trim() && !formData.skills.includes(currentSkillInput.trim())) {
@@ -57,10 +61,18 @@ export default function BecomeAFundi() {
             setFormData(prev => ({ ...prev, certificates: Array.from(files) }));
         } else {
             setFormData(prev => ({ ...prev, [name]: value }));
+            if ((name === 'password' || name === 'confirmPassword') && submitStatus?.message === 'Passwords do not match') {
+                setSubmitStatus(null);
+            }
         }
     };
 
     const goToNextStep = () => {
+        if (currentStep === 1 && passwordsMismatch) {
+            setSubmitStatus({ type: 'error', message: 'Passwords do not match' });
+            return;
+        }
+
         const fields = Array.from(document.querySelectorAll(`[data-onboarding-step="${currentStep}"] input, [data-onboarding-step="${currentStep}"] select, [data-onboarding-step="${currentStep}"] textarea`)) as HTMLInputElement[];
         const invalidField = fields.find((field) => !field.checkValidity());
 
@@ -316,32 +328,65 @@ export default function BecomeAFundi() {
                                             />
                                         </div>
                                         <div>
-                                            <label className="block text-sm font-medium text-neutral-700 mb-2">
+                                            <label htmlFor="fundi-signup-password" className="block text-sm font-medium text-neutral-700 mb-2">
                                                 Password *
                                             </label>
-                                            <input
-                                                type="password"
-                                                name="password"
-                                                value={formData.password}
-                                                onChange={handleChange}
-                                                className="w-full px-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all bg-neutral-50 focus:bg-white"
-                                                placeholder="Create a strong password"
-                                                required
-                                            />
+                                            <div className="relative">
+                                                <input
+                                                    id="fundi-signup-password"
+                                                    type={showPassword ? "text" : "password"}
+                                                    name="password"
+                                                    value={formData.password}
+                                                    onChange={handleChange}
+                                                    className="w-full px-4 py-3 pr-12 rounded-xl border border-neutral-200 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all bg-neutral-50 focus:bg-white"
+                                                    placeholder="Create a strong password"
+                                                    required
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowPassword((visible) => !visible)}
+                                                    aria-label={showPassword ? "Hide password" : "Show password"}
+                                                    aria-pressed={showPassword}
+                                                    className="absolute inset-y-0 right-0 flex items-center px-4 text-neutral-500 hover:text-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-r-xl"
+                                                >
+                                                    {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                                                </button>
+                                            </div>
                                         </div>
                                         <div>
-                                            <label className="block text-sm font-medium text-neutral-700 mb-2">
+                                            <label htmlFor="fundi-signup-confirm-password" className="block text-sm font-medium text-neutral-700 mb-2">
                                                 Confirm Password *
                                             </label>
-                                            <input
-                                                type="password"
-                                                name="confirmPassword"
-                                                value={formData.confirmPassword}
-                                                onChange={handleChange}
-                                                className="w-full px-4 py-3 rounded-xl border border-neutral-200 focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all bg-neutral-50 focus:bg-white"
-                                                placeholder="Confirm your password"
-                                                required
-                                            />
+                                            <div className="relative">
+                                                <input
+                                                    id="fundi-signup-confirm-password"
+                                                    type={showConfirmPassword ? "text" : "password"}
+                                                    name="confirmPassword"
+                                                    value={formData.confirmPassword}
+                                                    onChange={handleChange}
+                                                    aria-invalid={passwordsMismatch}
+                                                    aria-describedby={passwordsMismatch ? "fundi-password-match" : undefined}
+                                                    className={`w-full px-4 py-3 pr-12 rounded-xl border focus:outline-none focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-all bg-neutral-50 focus:bg-white ${
+                                                        passwordsMismatch ? "border-red-400" : "border-neutral-200"
+                                                    }`}
+                                                    placeholder="Confirm your password"
+                                                    required
+                                                />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setShowConfirmPassword((visible) => !visible)}
+                                                    aria-label={showConfirmPassword ? "Hide confirm password" : "Show confirm password"}
+                                                    aria-pressed={showConfirmPassword}
+                                                    className="absolute inset-y-0 right-0 flex items-center px-4 text-neutral-500 hover:text-neutral-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 rounded-r-xl"
+                                                >
+                                                    {showConfirmPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                                                </button>
+                                            </div>
+                                            {passwordsMismatch && (
+                                                <p id="fundi-password-match" className="mt-1 text-xs text-red-600" aria-live="polite">
+                                                    Passwords do not match
+                                                </p>
+                                            )}
                                         </div>
                                     </div>
                                 </div>}
