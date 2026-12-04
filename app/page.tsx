@@ -7,10 +7,10 @@ import heroBanner from "./FundiWako Skills Hero Banner.png";
 import { BadgeCheck, BriefcaseBusiness, GraduationCap, Handshake, Star } from "lucide-react";
 import { getCollection } from "../lib/db";
 import type { Document, ObjectId } from "mongodb";
-
-export const revalidate = 3600;
+import { connection } from "next/server";
 
 export default async function Home() {
+  await connection();
   const services = await getServices();
   const testimonials = await getTestimonials();
   type FundiSummary = Document & {

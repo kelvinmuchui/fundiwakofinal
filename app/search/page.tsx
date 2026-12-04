@@ -234,11 +234,14 @@ export default function SearchPage({ searchParams }: SearchPageProps) {
             <div className="rounded-3xl bg-white shadow-sm border border-neutral-200 p-16 text-center">
               <div className="text-6xl mb-6">🔍</div>
               <h2 className="text-2xl font-heading font-semibold text-secondary-500 mb-3">
-                No fundis found
+                {query.location
+                  ? `No fundi available in ${query.location}${query.service ? ` for ${query.service}` : ""}`
+                  : "No fundis found"}
               </h2>
               <p className="text-neutral-500 mb-6 max-w-md mx-auto">
-                We couldn&apos;t find any fundis matching your search. Try a
-                broader term or browse a different location.
+                {query.location
+                  ? `There are currently no fundis matching your search in ${query.location}. Try another location or check back later.`
+                  : "We couldn't find any fundis matching your search. Try a different service or adjust your filters."}
               </p>
               <div className="flex flex-wrap gap-3 justify-center">
                 <Link href="/search" className="btn-secondary">

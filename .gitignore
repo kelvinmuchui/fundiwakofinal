@@ -16,6 +16,7 @@
 # next.js
 /.next/
 /out/
+/Fundiwakomobile2
 
 # production
 /build
