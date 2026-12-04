@@ -27,17 +27,17 @@
   --color-secondary-900: #0f1d30;
   --color-secondary-950: #0a1628;
 
-  --color-accent-50: #f0fdfa;
-  --color-accent-100: #ccfbf1;
-  --color-accent-200: #99f6e4;
-  --color-accent-300: #5eead4;
-  --color-accent-400: #2dd4bf;
-  --color-accent-500: #14b8a6;
-  --color-accent-600: #0d9488;
-  --color-accent-700: #0f766e;
-  --color-accent-800: #115e59;
-  --color-accent-900: #134e4a;
-  --color-accent-950: #042f2e;
+  --color-accent-50: #fff7ed;
+  --color-accent-100: #ffedd5;
+  --color-accent-200: #fed7aa;
+  --color-accent-300: #fdba74;
+  --color-accent-400: #fb923c;
+  --color-accent-500: #f97316;
+  --color-accent-600: #ea580c;
+  --color-accent-700: #c2410c;
+  --color-accent-800: #9a3412;
+  --color-accent-900: #7c2d12;
+  --color-accent-950: #431407;
 
   --font-heading: "Inter", system-ui, sans-serif;
   --font-body: "DM Sans", system-ui, sans-serif;
@@ -51,7 +51,7 @@
     --primary-dark: #EA580C;
     --secondary: #1E3A5F;
     --secondary-dark: #152B45;
-    --accent: #14B8A6;
+    --accent: #F97316;
     color-scheme: light;
   }
 
@@ -114,7 +114,7 @@
   }
 
   .gradient-accent {
-    background: linear-gradient(135deg, #14B8A6 0%, #0D9488 100%);
+    background: linear-gradient(135deg, #F97316 0%, #EA580C 100%);
   }
 
   .gradient-hero {

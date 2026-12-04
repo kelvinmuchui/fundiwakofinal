@@ -5,7 +5,10 @@ import { getCollection } from '@/lib/db';
 import { getPhoneNumberPattern, kenyanPhoneSchema } from '@/lib/validation';
 import type { User } from '@/lib/models/User';
 
-const JWT_SECRET = process.env.NEXTAUTH_SECRET || 'fallback-secret-for-jwt';
+const JWT_SECRET: string =
+  process.env.NEXTAUTH_SECRET ?? (() => {
+    throw new Error('NEXTAUTH_SECRET must be configured');
+  })();
 
 export async function POST(request: Request) {
   try {

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "seed-db": "node scripts/seed-db.js",
-    "create-indexes": "node scripts/create-indexes.js"
+    "create-indexes": "node scripts/create-indexes.js",
+    "test": "node --experimental-strip-types --test tests/*.test.ts"
   },
   "dependencies": {
     "@types/bcryptjs": "^2.4.6",

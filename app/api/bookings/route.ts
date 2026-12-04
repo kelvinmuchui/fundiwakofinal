@@ -12,7 +12,13 @@ export async function POST(request: NextRequest) {
   return ApiErrorHandler.withErrorHandler(async () => {
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
-    const clientId = user?.id || 'guest';
+    if (!user?.id) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+    if (user.role !== 'client') {
+      return NextResponse.json({ error: 'Only clients can create bookings' }, { status: 403 });
+    }
+    const clientId = user.id;
 
     const body = await request.json();
 
@@ -215,10 +221,22 @@ export async function PATCH(request: NextRequest) {
     if (userRole === 'client' && status === 'cancelled') {
       const pendingPayment = await transactionsCollection.findOne({
         bookingId: new ObjectId(bookingId),
+        transactionType: 'booking_escrow',
         status: 'pending'
       });
       if (pendingPayment) {
         return NextResponse.json({ error: 'A payment request is in progress. Wait for its result before cancelling.' }, { status: 409 });
+      }
+      const heldPayment = await transactionsCollection.findOne({
+        bookingId: new ObjectId(bookingId),
+        transactionType: 'booking_escrow',
+        status: 'held',
+      });
+      if (heldPayment) {
+        return NextResponse.json(
+          { error: 'This booking has escrow funds applied. Complete funding or contact support before cancelling.' },
+          { status: 409 },
+        );
       }
     }
 

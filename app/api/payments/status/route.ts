@@ -3,6 +3,7 @@ import { getCollection } from '@/lib/db';
 import { ObjectId } from 'mongodb';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
+import { getRemainingBookingAmount } from '@/lib/bookingFunding';
 
 export async function GET(request: NextRequest) {
   try {
@@ -33,7 +34,7 @@ export async function GET(request: NextRequest) {
           .sort({ createdAt: -1 })
           .limit(1)
           .next();
-      } catch (e) {
+      } catch {
         return NextResponse.json({ error: 'Invalid bookingId format' }, { status: 400 });
       }
     }
@@ -47,8 +48,31 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
+    let bookingPaymentStatus: string | undefined;
+    let remainingAmount: number | undefined;
+    if (transaction.bookingId) {
+      const booking = await (await getCollection('bookings')).findOne(
+        { _id: new ObjectId(transaction.bookingId) },
+        { projection: { quoteAmount: 1, paymentStatus: 1 } },
+      );
+      bookingPaymentStatus = booking?.paymentStatus;
+      if (typeof booking?.quoteAmount === 'number') {
+        const heldPayments = await transactionsCollection.find({
+          bookingId: new ObjectId(transaction.bookingId),
+          transactionType: 'booking_escrow',
+          status: 'held',
+        }).project<{ amount: number }>({ amount: 1 }).toArray();
+        remainingAmount = getRemainingBookingAmount(
+          booking.quoteAmount,
+          heldPayments.map((payment) => payment.amount),
+        );
+      }
+    }
+
     return NextResponse.json({
       status: transaction.status,
+      bookingPaymentStatus,
+      remainingAmount,
       amount: transaction.amount,
       checkoutRequestID: transaction.checkoutRequestID,
       mpesaReceiptNumber: transaction.mpesaReceiptNumber,
@@ -57,8 +81,8 @@ export async function GET(request: NextRequest) {
       updatedAt: transaction.updatedAt,
     });
 
-  } catch (error: any) {
-    console.error('Status Polling Route Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+  } catch (error: unknown) {
+    console.error('Status Polling Route Error:', error instanceof Error ? error.message : 'Unknown error');
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });
   }
 }

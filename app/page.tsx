@@ -5,12 +5,38 @@ import SearchBar from "./components/SearchBar";
 import { getServices, getTestimonials } from "../lib/services";
 import heroBanner from "./FundiWako Skills Hero Banner.png";
 import { BadgeCheck, BriefcaseBusiness, GraduationCap, Handshake, Star } from "lucide-react";
+import { getCollection } from "../lib/db";
+import type { Document, ObjectId } from "mongodb";
 
 export const revalidate = 3600;
 
 export default async function Home() {
   const services = await getServices();
   const testimonials = await getTestimonials();
+  type FundiSummary = Document & {
+    _id: ObjectId;
+    name: string;
+    skill?: string;
+    location?: string;
+    photoURL?: string;
+    rating?: number;
+    jobsCompleted?: number;
+  };
+  const usersCollection = await getCollection<FundiSummary>("users");
+  const bookingsCollection = await getCollection("bookings");
+  const ratingsCollection = await getCollection("ratings");
+  const [verifiedFundis, happyCustomers, ratingSummary, featuredFundis] = await Promise.all([
+    usersCollection.countDocuments({ role: "fundi", isVerified: true }),
+    bookingsCollection.countDocuments({ status: "completed" }),
+    ratingsCollection.aggregate<{ average: number }>([
+      { $group: { _id: null, average: { $avg: "$rating" } } },
+    ]).next(),
+    usersCollection.find(
+      { role: "fundi", isVerified: true },
+      { projection: { name: 1, skill: 1, location: 1, photoURL: 1, rating: 1, jobsCompleted: 1 } },
+    ).sort({ rating: -1, jobsCompleted: -1 }).limit(3).toArray(),
+  ]);
+  const averageRating = ratingSummary?.average ? ratingSummary.average.toFixed(1) : "New";
 
   return (
     <div className="flex flex-col min-h-screen">
@@ -35,7 +61,7 @@ export default async function Home() {
               Kenya&apos;s skilled talent marketplace
             </span>
             <h1 className="mb-3 max-w-2xl font-heading text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl md:text-6xl">
-              Register with <span className="text-primary-400">FundiWako</span>
+              Find Trusted <span className="text-primary-400">Fundis Near You</span>
             </h1>
             <p className="mb-2 font-heading text-lg font-bold text-white sm:text-xl">
               Your Skills. <span className="text-primary-300">Real Opportunities.</span>
@@ -67,21 +93,21 @@ export default async function Home() {
           <div className="flex items-center justify-center gap-3 py-4 sm:py-5">
             <BadgeCheck size={25} aria-hidden="true" />
             <div>
-              <p className="font-heading text-2xl font-extrabold leading-none">5,000+</p>
+              <p className="font-heading text-2xl font-extrabold leading-none">{verifiedFundis.toLocaleString()}+</p>
               <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-white/90 sm:text-xs">Verified Fundis</p>
             </div>
           </div>
           <div className="flex items-center justify-center gap-3 py-4 sm:py-5">
             <Handshake size={25} aria-hidden="true" />
             <div>
-              <p className="font-heading text-2xl font-extrabold leading-none">12,000+</p>
+              <p className="font-heading text-2xl font-extrabold leading-none">{happyCustomers.toLocaleString()}+</p>
               <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-white/90 sm:text-xs">Happy Customers</p>
             </div>
           </div>
           <div className="flex items-center justify-center gap-3 py-4 sm:py-5">
             <Star size={25} aria-hidden="true" />
             <div>
-              <p className="font-heading text-2xl font-extrabold leading-none">4.8/5</p>
+              <p className="font-heading text-2xl font-extrabold leading-none">{averageRating}/5</p>
               <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-white/90 sm:text-xs">Average Rating</p>
             </div>
           </div>
@@ -170,7 +196,10 @@ export default async function Home() {
             <div className="lg:w-1/2 relative w-full aspect-square md:aspect-4/3 lg:aspect-auto mt-10 lg:mt-0">
               <div className="absolute inset-0 bg-primary-100 rounded-[3rem] transform rotate-3" />
               <div className="absolute inset-0 gradient-secondary rounded-[3rem] transform -rotate-2 overflow-hidden flex items-center justify-center shadow-2xl">
-                <div className="w-full h-full bg-[url('https://images.unsplash.com/photo-1542013936693-884638332954x?ixlib=rb-4.0.3&auto=format&fit=crop&w=1000&q=80')] bg-cover bg-center opacity-40 mix-blend-overlay"></div>
+                <div
+                  className="h-full w-full bg-cover bg-center opacity-40 mix-blend-overlay"
+                  style={{ backgroundImage: `url("${heroBanner.src}")` }}
+                />
                 <div className="absolute text-center px-10">
                   <h3 className="text-3xl font-heading font-bold text-white mb-2">Quality guaranteed</h3>
                   <p className="text-white/80">Every fundi undergoes a strict vetting process.</p>
@@ -178,6 +207,45 @@ export default async function Home() {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="verified-fundis" className="bg-white section-padding">
+        <div className="container-max">
+          <div className="mb-10 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+            <div>
+              <p className="mb-2 text-sm font-bold uppercase tracking-[0.2em] text-primary-500">Verified professionals</p>
+              <h2 className="font-heading text-3xl font-bold text-secondary-500 md:text-4xl">Meet trusted fundis</h2>
+            </div>
+            <Link href="/search" className="btn-secondary w-fit">Browse all fundis</Link>
+          </div>
+          {featuredFundis.length > 0 ? (
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              {featuredFundis.map((fundi) => (
+                <article key={fundi._id.toString()} className="rounded-2xl border border-neutral-200 bg-white p-6 shadow-sm">
+                  <div className="mb-4 flex items-center gap-4">
+                    <div className="flex h-14 w-14 items-center justify-center rounded-full bg-secondary-100 font-heading text-lg font-bold text-secondary-700">
+                      {fundi.name?.charAt(0)?.toUpperCase() || "F"}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="truncate font-heading font-bold text-secondary-700">{fundi.name}</h3>
+                      <p className="truncate text-sm text-neutral-500">{fundi.skill || "Professional fundi"}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="inline-flex items-center gap-1 font-semibold text-secondary-700">
+                      <BadgeCheck size={16} className="text-primary-500" /> Verified
+                    </span>
+                    <span className="text-neutral-500">{fundi.location || "Kenya"}</span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-neutral-200 bg-neutral-50 p-8 text-center text-neutral-500">
+              Verified fundi profiles will appear here as verification approvals are completed.
+            </div>
+          )}
         </div>
       </section>
 

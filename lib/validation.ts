@@ -30,8 +30,8 @@ export const registerSchema = z.object({
     .regex(/[0-9]/, 'Password must contain at least one number')
     .regex(/[!@#$%^&*]/, 'Password must contain at least one special character (!@#$%^&*)'),
   name: z.string().min(2, 'Name must be at least 2 characters').max(100, 'Name is too long'),
-  role: z.enum(['client', 'fundi', 'admin'], {
-    errorMap: () => ({ message: 'Role must be client, fundi, or admin' })
+  role: z.enum(['client', 'fundi'], {
+    errorMap: () => ({ message: 'Role must be client or fundi' })
   }),
   acceptTerms: z.boolean().refine(val => val === true, {
     message: 'You must accept the Terms of Service and Privacy Policy'

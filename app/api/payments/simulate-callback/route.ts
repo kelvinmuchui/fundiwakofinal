@@ -6,6 +6,12 @@ const NEXTAUTH_URL = process.env.NEXTAUTH_URL || 'http://localhost:3000';
 
 export async function POST(request: NextRequest) {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        { error: 'Payment callback simulation is disabled in production' },
+        { status: 404 },
+      );
+    }
     const body = await request.json();
     const { checkoutRequestID, status } = body;
 
@@ -69,8 +75,8 @@ export async function POST(request: NextRequest) {
       callbackResponse: callbackResponse.data
     });
 
-  } catch (error: any) {
-    console.error('Simulated Callback Route Error:', error);
-    return NextResponse.json({ error: error.message || 'Internal server error' }, { status: 500 });
+  } catch (error: unknown) {
+    console.error('Simulated Callback Route Error:', error instanceof Error ? error.message : 'Unknown error');
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });
   }
 }

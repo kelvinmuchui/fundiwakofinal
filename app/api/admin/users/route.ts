@@ -4,6 +4,7 @@ import { getCollection } from '@/lib/db';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import type { User } from '@/lib/models/User';
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 
 export async function GET() {
   try {
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Generate a temporary password
-    const tempPassword = Math.random().toString(36).slice(-8);
+    const tempPassword = crypto.randomBytes(18).toString('base64url');
     const hashedPassword = await bcrypt.hash(tempPassword, 10);
 
     // Create new user
@@ -109,7 +110,6 @@ export async function POST(request: NextRequest) {
       _id: result.insertedId,
       ...newUser,
       password: undefined, // Don't return password
-      tempPassword: tempPassword, // Send temp password back
     });
   } catch (error) {
     console.error('Error creating user:', error);

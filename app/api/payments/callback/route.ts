@@ -3,12 +3,11 @@ import { getCollection } from '@/lib/db';
 import { ObjectId } from 'mongodb';
 import { logActivity } from '@/lib/activityLogger';
 import { CONTACT_ACCESS_FEE } from '@/lib/contactAccess';
+import { isPaymentAlreadyProcessed, paymentAmountMatches } from '@/lib/paymentReconciliation';
 
 export async function POST(request: NextRequest) {
   try {
     const payload = await request.json();
-    console.log('[M-PESA CALLBACK RECEIVED]:', JSON.stringify(payload, null, 2));
-
     const callbackData = payload?.Body?.stkCallback;
     if (!callbackData) {
       return NextResponse.json({ ResultCode: 1, ResultDesc: 'Invalid payload structure' }, { status: 400 });
@@ -28,6 +27,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ ResultCode: 0, ResultDesc: 'Callback received but transaction not found' });
     }
 
+    if (ResultCode === 0 && isPaymentAlreadyProcessed(transaction.status)) {
+      return NextResponse.json({ ResultCode: 0, ResultDesc: 'Callback already processed' });
+    }
+
     const isTopUp = transaction.transactionType === 'wallet_topup';
     const isContactAccess = transaction.transactionType === 'contact_access';
 
@@ -40,6 +43,36 @@ export async function POST(request: NextRequest) {
       for (const item of metadataItems) {
         if (item.Name === 'MpesaReceiptNumber') mpesaReceiptNumber = item.Value;
         if (item.Name === 'Amount') amountPaid = Number(item.Value);
+      }
+
+      if (!mpesaReceiptNumber) {
+        await transactionsCollection.updateOne(
+          { _id: transaction._id },
+          { $set: { status: 'failed', updatedAt: new Date(), reconciliationError: 'Missing M-Pesa receipt number' } },
+        );
+        return NextResponse.json({ ResultCode: 1, ResultDesc: 'Missing M-Pesa receipt number' }, { status: 400 });
+      }
+
+      if (!paymentAmountMatches(amountPaid, transaction.amount)) {
+        await transactionsCollection.updateOne(
+          { _id: transaction._id },
+          {
+            $set: {
+              status: 'failed',
+              updatedAt: new Date(),
+              reconciliationError: `Callback amount ${amountPaid} does not match transaction amount ${transaction.amount}`,
+            },
+          },
+        );
+        return NextResponse.json({ ResultCode: 1, ResultDesc: 'Payment amount mismatch' }, { status: 400 });
+      }
+
+      const duplicateReceipt = await transactionsCollection.findOne({
+        mpesaReceiptNumber,
+        _id: { $ne: transaction._id },
+      });
+      if (duplicateReceipt) {
+        return NextResponse.json({ ResultCode: 0, ResultDesc: 'Duplicate M-Pesa receipt already processed' });
       }
 
       if (isContactAccess) {
@@ -119,16 +152,26 @@ export async function POST(request: NextRequest) {
           }
         );
 
-        // Keep the accepted status so the fundi must explicitly start the job.
-        await bookingsCollection.updateOne(
+        const booking = await bookingsCollection.findOne(
           { _id: new ObjectId(bookingId), status: 'accepted' },
-          {
-            $set: {
-              paymentStatus: 'escrowed',
-              updatedAt: new Date(),
-            },
-          }
+          { projection: { quoteAmount: 1 } },
         );
+        const heldPayments = await transactionsCollection.find({
+          bookingId: new ObjectId(bookingId),
+          transactionType: 'booking_escrow',
+          status: 'held',
+        }).project<{ amount: number }>({ amount: 1 }).toArray();
+        const escrowedAmount = heldPayments.reduce((total, payment) => total + payment.amount, 0);
+        const isFullyFunded = typeof booking?.quoteAmount === 'number' &&
+          escrowedAmount >= booking.quoteAmount;
+
+        if (isFullyFunded) {
+          // Keep the accepted status so the fundi must explicitly start the funded job.
+          await bookingsCollection.updateOne(
+            { _id: new ObjectId(bookingId), status: 'accepted' },
+            { $set: { paymentStatus: 'escrowed', updatedAt: new Date() } },
+          );
+        }
 
         // Log activities for client and fundi
         try {
@@ -136,13 +179,15 @@ export async function POST(request: NextRequest) {
             transaction.clientId,
             'payment_success',
             'Escrow Payment Secured',
-            `Payment of KES ${amountPaid} secured in escrow. Receipt: ${mpesaReceiptNumber}`,
+            isFullyFunded
+              ? `Payment of KES ${amountPaid} secured in escrow. Receipt: ${mpesaReceiptNumber}`
+              : `Partial escrow payment of KES ${amountPaid} received. KES ${Math.max(0, (booking?.quoteAmount ?? amountPaid) - escrowedAmount)} remains due.`,
             {
               relatedUserId: transaction.fundiId,
               metadata: { bookingId: bookingId?.toString(), amount: amountPaid, mpesaReceiptNumber },
             }
           );
-          if (transaction.fundiId) {
+          if (transaction.fundiId && isFullyFunded) {
             await logActivity(
               transaction.fundiId,
               'job_activated',

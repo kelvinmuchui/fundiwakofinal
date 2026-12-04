@@ -4,6 +4,8 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { ObjectId } from 'mongodb';
 import { logActivity } from '@/lib/activityLogger';
+import { acquireBookingFundingLock, getRemainingBookingAmount, releaseBookingFundingLock } from '@/lib/bookingFunding';
+import clientPromise from '@/lib/mongodb';
 
 /**
  * POST /api/wallet/pay
@@ -20,7 +22,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { bookingId } = body;
+    const { bookingId, amount } = body;
 
     if (!bookingId) {
       return NextResponse.json({ error: 'Booking ID is required' }, { status: 400 });
@@ -55,16 +57,33 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'This booking has already been paid' }, { status: 400 });
     }
 
-    const transactionsCollection = await getCollection('transactions');
-    const existingPayment = await transactionsCollection.findOne({
-      bookingId: new ObjectId(bookingId),
-      status: { $in: ['pending', 'held'] }
-    });
-    if (existingPayment) {
-      return NextResponse.json({ error: 'A payment request is already in progress or funded for this booking' }, { status: 409 });
+    const lockId = await acquireBookingFundingLock(bookingsCollection, new ObjectId(bookingId));
+    if (!lockId) {
+      return NextResponse.json({ error: 'A payment is already being processed. Please try again shortly.' }, { status: 409 });
     }
 
-    const amountRequired = booking.quoteAmount;
+    try {
+    const transactionsCollection = await getCollection('transactions');
+    const pendingPayment = await transactionsCollection.findOne({
+      bookingId: new ObjectId(bookingId),
+      status: 'pending',
+    });
+    if (pendingPayment) {
+      return NextResponse.json({ error: 'A M-Pesa payment request is already in progress for this booking' }, { status: 409 });
+    }
+
+    const heldTransactions = await transactionsCollection.find({
+      bookingId: new ObjectId(bookingId),
+      transactionType: 'booking_escrow',
+      status: 'held',
+    }).project<{ amount: number }>({ amount: 1 }).toArray();
+    const amountRemaining = getRemainingBookingAmount(
+      booking.quoteAmount,
+      heldTransactions.map((transaction) => transaction.amount),
+    );
+    if (amountRemaining <= 0) {
+      return NextResponse.json({ error: 'This booking is already fully funded' }, { status: 409 });
+    }
 
     // 2. Check wallet balance
     const walletsCollection = await getCollection('wallets');
@@ -74,84 +93,119 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Wallet not found. Please top up your wallet first.' }, { status: 400 });
     }
 
-    if (wallet.balance < amountRequired) {
+    const amountToUse = Number(amount);
+    if (!Number.isInteger(amountToUse) || amountToUse <= 0 || amountToUse > amountRemaining) {
+      return NextResponse.json({ error: 'Wallet payment amount is invalid' }, { status: 400 });
+    }
+    if (wallet.balance < amountToUse) {
       return NextResponse.json({
-        error: `Insufficient wallet balance. You need KES ${amountRequired.toLocaleString()} but your balance is KES ${wallet.balance.toLocaleString()}.`,
-        required: amountRequired,
+        error: `Insufficient wallet balance. You need KES ${amountToUse.toLocaleString()} but your balance is KES ${wallet.balance.toLocaleString()}.`,
+        required: amountToUse,
         balance: wallet.balance,
       }, { status: 400 });
     }
 
     // 3. Deduct from wallet balance
-    const debitResult = await walletsCollection.updateOne(
-      { userId: user.id, balance: { $gte: amountRequired } },
-      {
-        $inc: { balance: -amountRequired, totalWithdrawn: amountRequired },
-        $set: { updatedAt: new Date() },
-      }
-    );
-    if (debitResult.modifiedCount !== 1) {
-      return NextResponse.json({ error: 'Wallet balance changed. Please refresh and try again.' }, { status: 409 });
+    const totalHeld = amountToUse + heldTransactions.reduce((sum, transaction) => sum + transaction.amount, 0);
+    const amountStillDue = getRemainingBookingAmount(booking.quoteAmount, [totalHeld]);
+
+    const mongoSession = (await clientPromise).startSession();
+    let paymentCommitted = false;
+    try {
+      paymentCommitted = await mongoSession.withTransaction(async () => {
+        const debitResult = await walletsCollection.updateOne(
+          { userId: user.id, balance: { $gte: amountToUse } },
+          {
+            $inc: { balance: -amountToUse, totalWithdrawn: amountToUse },
+            $set: { updatedAt: new Date() },
+          },
+          { session: mongoSession },
+        );
+        if (debitResult.modifiedCount !== 1) return false;
+
+        await transactionsCollection.insertOne({
+          transactionType: 'booking_escrow',
+          bookingId: new ObjectId(bookingId),
+          clientId: user.id,
+          fundiId: booking.fundiId,
+          amount: amountToUse,
+          status: 'held',
+          mpesaPhoneNumber: 'wallet',
+          walletReference: `WALLET-${new ObjectId().toString()}`,
+          paymentDate: new Date(),
+          disbursementStatus: 'none',
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        }, { session: mongoSession });
+
+        if (amountStillDue === 0) {
+          const bookingUpdate = await bookingsCollection.updateOne(
+            {
+              _id: new ObjectId(bookingId),
+              status: 'accepted',
+              paymentStatus: { $ne: 'escrowed' },
+              fundingLockId: lockId,
+            },
+            { $set: { paymentStatus: 'escrowed', updatedAt: new Date() } },
+            { session: mongoSession },
+          );
+          if (bookingUpdate.modifiedCount !== 1) {
+            throw new Error('Booking changed before wallet payment could be confirmed');
+          }
+        }
+        return true;
+      }) ?? false;
+    }
+    finally {
+      await mongoSession.endSession();
     }
 
-    // 4. Create an 'held' transaction (already escrowed — no M-Pesa needed)
-    await transactionsCollection.insertOne({
-      transactionType: 'booking_escrow',
-      bookingId: new ObjectId(bookingId),
-      clientId: user.id,
-      fundiId: booking.fundiId,
-      amount: amountRequired,
-      status: 'held',
-      mpesaPhoneNumber: 'wallet', // indicates payment was from wallet, not direct M-Pesa
-      mpesaReceiptNumber: `WALLET-${Date.now()}`,
-      paymentDate: new Date(),
-      disbursementStatus: 'none',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-
-    // Keep the accepted status until the fundi explicitly starts the funded job.
-    await bookingsCollection.updateOne(
-      { _id: new ObjectId(bookingId), status: 'accepted', paymentStatus: { $ne: 'escrowed' } },
-      {
-        $set: {
-          paymentStatus: 'escrowed',
-          updatedAt: new Date(),
-        },
-      }
-    );
+    if (!paymentCommitted) {
+      return NextResponse.json({ error: 'Wallet balance changed. Please refresh and try again.' }, { status: 409 });
+    }
 
     // 6. Log activities
     try {
       await logActivity(
         user.id,
         'payment_success',
-        'Escrow Funded from Wallet',
-        `Paid KES ${amountRequired} from wallet to escrow for booking`,
+        amountStillDue === 0 ? 'Escrow Funded from Wallet' : 'Partial Escrow Funded from Wallet',
+        amountStillDue === 0
+          ? `Paid KES ${amountToUse} from wallet to escrow for booking`
+          : `Applied KES ${amountToUse} from wallet. KES ${amountStillDue} remains due.`,
         {
           relatedUserId: booking.fundiId,
-          metadata: { bookingId, amount: amountRequired },
+          metadata: { bookingId, amount: amountToUse },
         }
       );
-      await logActivity(
-        booking.fundiId,
-        'job_activated',
-        'Job Funded — Escrow Ready',
-        `Client funded KES ${amountRequired} from their wallet. You can start the work.`,
-        {
-          relatedUserId: user.id,
-          metadata: { bookingId, amount: amountRequired },
-        }
-      );
+      if (amountStillDue === 0) {
+        await logActivity(
+          booking.fundiId,
+          'job_activated',
+          'Job Funded — Escrow Ready',
+          `Client funded KES ${amountToUse} from their wallet. You can start the work.`,
+          {
+            relatedUserId: user.id,
+            metadata: { bookingId, amount: amountToUse },
+          }
+        );
+      }
     } catch (logError) {
       console.error('Failed to log wallet payment activities:', logError);
     }
 
     return NextResponse.json({
       success: true,
-      message: `KES ${amountRequired.toLocaleString()} deducted from wallet and held in escrow.`,
-      newBalance: wallet.balance - amountRequired,
+      message: amountStillDue === 0
+        ? `KES ${amountToUse.toLocaleString()} deducted from wallet and held in escrow.`
+        : `KES ${amountToUse.toLocaleString()} applied from your wallet. KES ${amountStillDue.toLocaleString()} remains to fund.`,
+      newBalance: wallet.balance - amountToUse,
+      amountApplied: amountToUse,
+      remainingAmount: amountStillDue,
     });
+    } finally {
+      await releaseBookingFundingLock(bookingsCollection, new ObjectId(bookingId), lockId);
+    }
   } catch (error) {
     console.error('Wallet Pay Error:', error);
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });

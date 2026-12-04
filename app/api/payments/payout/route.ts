@@ -47,17 +47,19 @@ export async function POST(request: NextRequest) {
 
     // 3. Fetch transaction
     const transactionsCollection = await getCollection('transactions');
-    const transaction = await transactionsCollection.findOne({
+    const heldTransactions = await transactionsCollection.find({
       bookingId: new ObjectId(bookingId),
-      status: 'held'
-    });
+      transactionType: 'booking_escrow',
+      status: 'held',
+    }).toArray();
 
-    if (!transaction) {
+    if (heldTransactions.length === 0) {
       return NextResponse.json({ error: 'No active escrow payment found for this booking (must be in "held" status).' }, { status: 400 });
     }
-    if (transaction.disbursementStatus === 'pending') {
+    if (heldTransactions.some((transaction) => transaction.disbursementStatus === 'pending')) {
       return NextResponse.json({ error: 'A payout is already being processed for this booking' }, { status: 409 });
     }
+    const payoutAmount = heldTransactions.reduce((total, transaction) => total + transaction.amount, 0);
 
     // 4. Fetch Fundi details to get their payout phone number
     const usersCollection = await getCollection('users');
@@ -79,22 +81,53 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Fundi does not have a registered M-Pesa phone number' }, { status: 400 });
     }
 
+    const payoutReservation = await transactionsCollection.updateMany(
+      {
+        bookingId: new ObjectId(bookingId),
+        transactionType: 'booking_escrow',
+        status: 'held',
+        disbursementStatus: { $ne: 'pending' },
+      },
+      { $set: { disbursementStatus: 'pending', updatedAt: new Date() } },
+    );
+    if (payoutReservation.modifiedCount !== heldTransactions.length) {
+      return NextResponse.json({ error: 'A payout is already being processed. Refresh and try again.' }, { status: 409 });
+    }
+
     // 5. Trigger disbursement via M-Pesa client
-    const payoutResult = await MpesaClient.initiatePayout({
-      phoneNumber: fundiMpesaPhone,
-      amount: transaction.amount,
-      bookingId: bookingId,
-    });
+    let payoutResult;
+    try {
+      payoutResult = await MpesaClient.initiatePayout({
+        phoneNumber: fundiMpesaPhone,
+        amount: payoutAmount,
+        bookingId: bookingId,
+      });
+    } catch (error) {
+      await transactionsCollection.updateMany(
+        { bookingId: new ObjectId(bookingId), status: 'held', disbursementStatus: 'pending' },
+        { $set: { disbursementStatus: 'none', updatedAt: new Date() } },
+      );
+      throw error;
+    }
 
     if (!payoutResult.success) {
+      await transactionsCollection.updateMany(
+        { bookingId: new ObjectId(bookingId), status: 'held', disbursementStatus: 'pending' },
+        { $set: { disbursementStatus: 'none', updatedAt: new Date() } },
+      );
       return NextResponse.json({ error: payoutResult.error || 'M-Pesa payout failed' }, { status: 500 });
     }
 
     // If it's a simulated payout (sandbox/mock), we immediately record success
     if (payoutResult.mock) {
       // Update transaction status to released
-      await transactionsCollection.updateOne(
-        { _id: transaction._id },
+      await transactionsCollection.updateMany(
+        {
+          bookingId: new ObjectId(bookingId),
+          transactionType: 'booking_escrow',
+          status: 'held',
+          disbursementStatus: 'pending',
+        },
         {
           $set: {
             status: 'released',
@@ -125,12 +158,12 @@ export async function POST(request: NextRequest) {
           booking.clientId,
           'payment_released',
           'Escrow Funds Released',
-          `Released KES ${transaction.amount} from escrow to fundi ${fundi.name}`,
+          `Released KES ${payoutAmount} from escrow to fundi ${fundi.name}`,
           {
             relatedUserId: booking.fundiId,
             metadata: {
               bookingId,
-              amount: transaction.amount,
+              amount: payoutAmount,
               receipt: payoutResult.receipt
             }
           }
@@ -140,12 +173,12 @@ export async function POST(request: NextRequest) {
           booking.fundiId,
           'payment_received',
           'Payment Disbursed to M-Pesa',
-          `Received KES ${transaction.amount} from booking. M-Pesa Receipt: ${payoutResult.receipt}`,
+          `Received KES ${payoutAmount} from booking. M-Pesa Receipt: ${payoutResult.receipt}`,
           {
             relatedUserId: booking.clientId,
             metadata: {
               bookingId,
-              amount: transaction.amount,
+              amount: payoutAmount,
               receipt: payoutResult.receipt
             }
           }
@@ -163,11 +196,15 @@ export async function POST(request: NextRequest) {
     }
 
     // If real async payout: mark disbursement as pending
-    await transactionsCollection.updateOne(
-      { _id: transaction._id },
+    await transactionsCollection.updateMany(
+      {
+        bookingId: new ObjectId(bookingId),
+        transactionType: 'booking_escrow',
+        status: 'held',
+        disbursementStatus: 'pending',
+      },
       {
         $set: {
-          disbursementStatus: 'pending',
           disbursementPhone: fundiMpesaPhone,
           updatedAt: new Date()
         }

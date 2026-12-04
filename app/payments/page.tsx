@@ -53,6 +53,7 @@ interface Transaction {
   clientId: string;
   fundiId: string;
   amount: number;
+  transactionType?: string;
   status: "pending" | "held" | "released" | "refunded" | "failed";
   mpesaPhoneNumber: string;
   checkoutRequestID?: string;
@@ -85,6 +86,7 @@ export default function PaymentsPage() {
   const [mpesaNumber, setMpesaNumber] = useState("");
   const [customAmount, setCustomAmount] = useState("");
   const [paymentLoading, setPaymentLoading] = useState(false);
+  const [walletPaymentLoading, setWalletPaymentLoading] = useState(false);
   const [paymentError, setPaymentError] = useState("");
   const [checkoutRequestId, setCheckoutRequestId] = useState("");
   const [paymentStep, setPaymentStep] = useState<"form" | "polling" | "success" | "failed">("form");
@@ -148,9 +150,18 @@ export default function PaymentsPage() {
           const res = await fetch(`/api/payments/status?checkoutRequestID=${activeRequestId}`);
           if (res.ok) {
             const data = await res.json();
-            if (data.status === "held" || data.status === "completed") {
+            if (
+              data.status === "completed" ||
+              (data.status === "held" && data.bookingPaymentStatus === "escrowed")
+            ) {
               if (isTopUp) setTopUpStep("success");
               else setPaymentStep("success");
+              clearInterval(countdownTimer);
+              fetchData();
+            } else if (data.status === "held" && data.remainingAmount > 0) {
+              setPaymentStep("form");
+              setCustomAmount(String(data.remainingAmount));
+              setPaymentError(`KES ${Number(data.remainingAmount).toLocaleString()} is still due to fully fund this booking.`);
               clearInterval(countdownTimer);
               fetchData();
             } else if (data.status === "failed") {
@@ -213,18 +224,24 @@ export default function PaymentsPage() {
     }
   };
 
+  const getHeldAmount = useCallback((bookingId: string) => transactions
+    .filter((transaction) => transaction.bookingId === bookingId &&
+      transaction.transactionType === "booking_escrow" && transaction.status === "held")
+    .reduce((total, transaction) => total + transaction.amount, 0), [transactions]);
+
   const handleOpenPayment = useCallback((booking: Booking) => {
     setSelectedBooking(booking);
+    const remaining = Math.max(0, (booking.quoteAmount ?? 0) - getHeldAmount(booking._id));
     // Pre-fill phone number
     const userPhone = user?.phone || "";
     // Clean it up for display
     setMpesaNumber(userPhone.replace(/^254/, "0") || "07");
-    setCustomAmount(booking.quoteAmount ? String(booking.quoteAmount) : "");
+    setCustomAmount(String(remaining));
     setPaymentError("");
     setCheckoutRequestId("");
     setPaymentStep("form");
     setPaymentModalOpen(true);
-  }, [user?.phone]);
+  }, [getHeldAmount, user?.phone]);
 
   useEffect(() => {
     if (loading || handledBookingAction.current) return;
@@ -245,41 +262,83 @@ export default function PaymentsPage() {
     }
   }, [bookings, handleOpenPayment, loading]);
 
+  const initiateMpesaPayment = async (amountToPay: number) => {
+    if (!selectedBooking) return;
+    setPaymentError("");
+    const res = await fetch("/api/payments/stk-push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        bookingId: selectedBooking._id,
+        phone: mpesaNumber,
+        amount: amountToPay,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || "Failed to initiate payment");
+    }
+
+    setCheckoutRequestId(data.checkoutRequestID);
+    setPaymentStep("polling");
+  };
+
   const handleInitiateSTK = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBooking) return;
-    if (!selectedBooking.quoteAmount || selectedBooking.quoteAmount <= 0) {
+    if (!Number.isInteger(Number(customAmount)) || Number(customAmount) <= 0) {
       setPaymentError("This booking needs a confirmed quote before escrow can be funded.");
       return;
     }
 
     setPaymentLoading(true);
-    setPaymentError("");
-
-    const amountToPay = selectedBooking.quoteAmount;
-
     try {
-      const res = await fetch("/api/payments/stk-push", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          bookingId: selectedBooking._id,
-          phone: mpesaNumber,
-          amount: amountToPay,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || "Failed to initiate payment");
-      }
-
-      setCheckoutRequestId(data.checkoutRequestID);
-      setPaymentStep("polling");
+      await initiateMpesaPayment(Number(customAmount));
     } catch (err) {
       setPaymentError(err instanceof Error ? err.message : "An error occurred");
     } finally {
       setPaymentLoading(false);
+    }
+  };
+
+  const handlePayWithWallet = async () => {
+    if (!selectedBooking) return;
+    const remaining = Number(customAmount);
+    const walletAmount = Math.min(walletBalance, remaining);
+    if (walletAmount <= 0) return;
+    const normalizedPhone = mpesaNumber.replace(/[\s().-]/g, "");
+    if (walletAmount < remaining && !/^(?:0[17]\d{8}|\+?254[17]\d{8})$/.test(normalizedPhone)) {
+      setPaymentError("Enter a valid M-Pesa phone number to pay the remaining balance.");
+      return;
+    }
+
+    setWalletPaymentLoading(true);
+    setPaymentError("");
+    try {
+      const response = await fetch("/api/wallet/pay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookingId: selectedBooking._id, amount: walletAmount }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Wallet payment failed");
+      }
+
+      setWalletBalance(result.newBalance);
+      setCustomAmount(String(result.remainingAmount));
+      if (result.remainingAmount === 0) {
+        setPaymentStep("success");
+        await fetchData();
+        return;
+      }
+
+      await initiateMpesaPayment(result.remainingAmount);
+    } catch (error) {
+      setPaymentError(error instanceof Error ? error.message : "Wallet payment failed");
+      await fetchData();
+    } finally {
+      setWalletPaymentLoading(false);
     }
   };
 
@@ -768,6 +827,11 @@ export default function PaymentsPage() {
                               </div>
                             </div>
                             <p className="mt-3 text-slate-400 text-xs line-clamp-2">{booking.description}</p>
+                            {getHeldAmount(booking._id) > 0 && (
+                              <p className="mt-3 text-xs text-emerald-300">
+                                Already applied to escrow: KES {getHeldAmount(booking._id).toLocaleString()} · Remaining: KES {Math.max(0, (booking.quoteAmount ?? 0) - getHeldAmount(booking._id)).toLocaleString()}
+                              </p>
+                            )}
                             <div className="mt-4 pt-4 border-t border-slate-800/50 flex flex-wrap gap-x-4 gap-y-2 text-[11px] text-slate-500">
                               <p>Date: <span className="text-slate-300 font-semibold">{new Date(booking.preferredDate).toLocaleDateString()}</span></p>
                               <p>Location: <span className="text-slate-300 font-semibold">{booking.location}</span></p>
@@ -779,7 +843,7 @@ export default function PaymentsPage() {
                               onClick={() => handleOpenPayment(booking)}
                               className="mt-6 w-full btn-primary py-3 rounded-2xl flex items-center justify-center gap-2 text-sm"
                             >
-                              <Wallet className="w-4 h-4" /> Fund KES {booking.quoteAmount.toLocaleString()} in escrow
+                              <Wallet className="w-4 h-4" /> Fund remaining KES {Math.max(0, booking.quoteAmount - getHeldAmount(booking._id)).toLocaleString()} in escrow
                             </button>
                           ) : (
                             <p className="mt-6 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-amber-300">
@@ -1310,7 +1374,7 @@ export default function PaymentsPage() {
             <div className="flex justify-between items-start mb-6">
               <div>
                 <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                  <Shield className="w-5 h-5 text-orange-500" /> M-Pesa Payment Request
+                  <Shield className="w-5 h-5 text-orange-500" /> Fund Booking Escrow
                 </h3>
                 <p className="text-xs text-slate-400 mt-1">Funds will be held in secure escrow</p>
               </div>
@@ -1329,11 +1393,38 @@ export default function PaymentsPage() {
                   <p className="text-[10px] text-slate-500 uppercase tracking-widest font-black">Booking details</p>
                   <p className="text-sm font-bold text-white mt-1.5">{selectedBooking.serviceType} Service</p>
                   <p className="text-xs text-slate-400 mt-1">Artisan: {selectedBooking.fundi?.name}</p>
+                  <p className="mt-2 text-xs font-semibold text-orange-200">
+                    Agreed quote: KES {Number(selectedBooking.quoteAmount || 0).toLocaleString()}
+                  </p>
                 </div>
+
+                {walletBalance > 0 && Number(customAmount) > 0 && (
+                  <div className="rounded-2xl border border-orange-500/25 bg-orange-500/5 p-4">
+                    <p className="text-sm font-bold text-white">Use your wallet balance?</p>
+                    <p className="mt-1 text-xs text-slate-400">
+                      Available: KES {walletBalance.toLocaleString()}. Remaining quote: KES {Number(customAmount).toLocaleString()}.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handlePayWithWallet()}
+                      disabled={walletPaymentLoading || paymentLoading}
+                      className="mt-3 w-full rounded-xl border border-orange-500/40 bg-orange-500/10 px-4 py-3 text-sm font-bold text-orange-200 transition hover:bg-orange-500/20 disabled:opacity-50"
+                    >
+                      {walletPaymentLoading
+                        ? "Applying wallet balance…"
+                        : walletBalance >= Number(customAmount)
+                          ? `Use wallet to fund KES ${Number(customAmount).toLocaleString()}`
+                          : `Use KES ${walletBalance.toLocaleString()} wallet balance and pay KES ${(Number(customAmount) - walletBalance).toLocaleString()} with M-Pesa`}
+                    </button>
+                    <p className="mt-2 text-center text-[10px] text-slate-500">
+                      Or continue below to pay the full remaining amount with M-Pesa.
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-2 ml-1">
-                    Payment Amount (KES)
+                    Remaining Escrow Amount (KES)
                   </label>
                   <input
                     type="number"
@@ -1381,7 +1472,7 @@ export default function PaymentsPage() {
                   {paymentLoading ? (
                     <span className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                   ) : (
-                    <>Fund KES {Number(selectedBooking.quoteAmount || 0).toLocaleString()} in escrow via M-Pesa</>
+                    <>Pay remaining KES {Number(customAmount || 0).toLocaleString()} via M-Pesa</>
                   )}
                 </button>
               </form>
@@ -1441,7 +1532,7 @@ export default function PaymentsPage() {
                 <div className="space-y-2">
                   <h4 className="text-xl font-bold text-white">Payment Escrowed!</h4>
                   <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                    KES {Number(customAmount).toLocaleString()} has been received and is held securely in escrow. 
+                    KES {Number(selectedBooking.quoteAmount || 0).toLocaleString()} has been received and is held securely in escrow.
                     The Fundi is notified and can start the job once they are ready.
                   </p>
                 </div>

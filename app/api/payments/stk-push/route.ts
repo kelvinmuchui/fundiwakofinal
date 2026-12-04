@@ -5,6 +5,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/app/api/auth/[...nextauth]/route';
 import { MpesaClient } from '@/lib/mpesa';
 import { logActivity } from '@/lib/activityLogger';
+import { acquireBookingFundingLock, getRemainingBookingAmount, releaseBookingFundingLock } from '@/lib/bookingFunding';
 
 export async function POST(request: NextRequest) {
   try {
@@ -50,18 +51,36 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'This booking does not have a valid confirmed quote' }, { status: 400 });
     }
 
-    const paymentAmount = Number(amount);
-    if (!Number.isInteger(paymentAmount) || paymentAmount !== booking.quoteAmount) {
-      return NextResponse.json({ error: 'Payment must match the fundi’s agreed quote' }, { status: 400 });
+    const lockId = await acquireBookingFundingLock(bookingsCollection, new ObjectId(bookingId));
+    if (!lockId) {
+      return NextResponse.json({ error: 'A payment is already being processed. Please try again shortly.' }, { status: 409 });
     }
 
+    try {
     const transactionsCollection = await getCollection('transactions');
     const pendingPayment = await transactionsCollection.findOne({
       bookingId: new ObjectId(bookingId),
-      status: { $in: ['pending', 'held'] }
+      transactionType: 'booking_escrow',
+      status: 'pending',
     });
     if (pendingPayment) {
-      return NextResponse.json({ error: 'A payment request is already in progress or funded for this booking' }, { status: 409 });
+      return NextResponse.json({ error: 'A M-Pesa payment request is already in progress for this booking' }, { status: 409 });
+    }
+    const heldTransactions = await transactionsCollection.find({
+      bookingId: new ObjectId(bookingId),
+      transactionType: 'booking_escrow',
+      status: 'held',
+    }).project<{ amount: number }>({ amount: 1 }).toArray();
+    const amountRemaining = getRemainingBookingAmount(
+      booking.quoteAmount,
+      heldTransactions.map((transaction) => transaction.amount),
+    );
+    const paymentAmount = Number(amount);
+    if (!Number.isInteger(paymentAmount) || paymentAmount !== amountRemaining || amountRemaining <= 0) {
+      return NextResponse.json({
+        error: `Payment must match the remaining quote amount of KES ${amountRemaining.toLocaleString()}`,
+        remainingAmount: amountRemaining,
+      }, { status: 400 });
     }
 
     // Trigger STK Push via M-Pesa client
@@ -117,7 +136,9 @@ export async function POST(request: NextRequest) {
       checkoutRequestID: mpesaResult.checkoutRequestID,
       mock: mpesaResult.mock,
     });
-
+    } finally {
+      await releaseBookingFundingLock(bookingsCollection, new ObjectId(bookingId), lockId);
+    }
   } catch (error) {
     console.error('STK Push API Error:', error);
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Internal server error' }, { status: 500 });

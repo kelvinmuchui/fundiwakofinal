@@ -114,6 +114,23 @@ async function createIndexes() {
     await ratingsCol.createIndex({ clientId: 1, fundiId: 1 }, { name: 'clientId_fundiId' });
     console.log('   ✓ ratings indexes created\n');
 
+    // Payment, wallet, portfolio, and OTP indexes
+    const transactionsCol = db.collection('transactions');
+    await transactionsCol.createIndex({ checkoutRequestID: 1 }, { unique: true, sparse: true, name: 'checkoutRequestID_unique' });
+    await transactionsCol.createIndex({ bookingId: 1, status: 1 }, { name: 'bookingId_status' });
+    await transactionsCol.createIndex({ mpesaReceiptNumber: 1 }, { unique: true, sparse: true, name: 'mpesaReceiptNumber_unique' });
+    await transactionsCol.createIndex({ clientId: 1, createdAt: -1 }, { name: 'clientId_createdAt' });
+
+    const phoneOtpsCol = db.collection('phone_otps');
+    await phoneOtpsCol.createIndex({ phone: 1 }, { unique: true, name: 'phone_unique' });
+    await phoneOtpsCol.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0, name: 'expiresAt_ttl' });
+
+    const walletsCol = db.collection('wallets');
+    await walletsCol.createIndex({ userId: 1 }, { unique: true, name: 'wallet_user_unique' });
+
+    const portfolioCol = db.collection('portfolio');
+    await portfolioCol.createIndex({ fundiId: 1, createdAt: -1 }, { name: 'fundiId_createdAt' });
+
     // Users collection indexes
     console.log('📍 Creating indexes for users collection...');
     const usersCol = db.collection('users');
@@ -148,7 +165,8 @@ async function createIndexes() {
     const collections = [
       'connections', 'skills', 'activities', 'recommendations',
       'messages', 'conversations', 'bookings', 'marketplace_jobs',
-      'marketplace_proposals', 'marketplace_contracts', 'ratings', 'users',
+      'marketplace_proposals', 'marketplace_contracts', 'ratings', 'transactions',
+      'phone_otps', 'wallets', 'portfolio', 'users',
       'worker_application_certificates', 'fundi_certificates'
     ];
 

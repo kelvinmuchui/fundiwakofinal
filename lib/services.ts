@@ -60,7 +60,6 @@ export async function ensureSeeded() {
 
 export async function getServices(): Promise<Service[]> {
   try {
-    await ensureSeeded();
     const servicesCollection = await getCollection<Service>("services");
     const usersCollection = await getCollection("users");
     
@@ -89,20 +88,23 @@ export async function getServices(): Promise<Service[]> {
     return servicesWithCounts;
   } catch (error) {
     console.error("Failed to fetch services from MongoDB:", error);
-    // Return fallback mock data if MongoDB is unavailable
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Service catalogue is unavailable');
+    }
     return FUNDI_SERVICE_CATALOG.map((service) => ({ ...service, fundiCount: 0 }));
   }
 }
 
 export async function getTestimonials(): Promise<Testimonial[]> {
   try {
-    await ensureSeeded();
     const collection = await getCollection<Testimonial>("testimonials");
     const testimonials = await collection.find().sort({ name: 1 }).toArray();
     return testimonials;
   } catch (error) {
     console.error("Failed to fetch testimonials from MongoDB:", error);
-    // Return fallback mock data if MongoDB is unavailable
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('Testimonials are unavailable');
+    }
     return [
       {
         name: "Sarah Wanjiku",

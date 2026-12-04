@@ -1,9 +1,10 @@
 import axios from 'axios';
 
 // Environment variables configuration with defaults for sandbox
-const MONGODB_URI = process.env.MONGODB_URI;
 const MPESA_ENV = process.env.MPESA_ENV || 'sandbox';
-const MPESA_MOCK_MODE = process.env.MPESA_MOCK_MODE === 'true' || !process.env.MPESA_CONSUMER_KEY;
+const MPESA_MOCK_MODE =
+  process.env.MPESA_MOCK_MODE === 'true' ||
+  (!process.env.MPESA_CONSUMER_KEY && process.env.NODE_ENV !== 'production');
 
 const MPESA_CONSUMER_KEY = process.env.MPESA_CONSUMER_KEY || '';
 const MPESA_CONSUMER_SECRET = process.env.MPESA_CONSUMER_SECRET || '';
@@ -15,8 +16,6 @@ const MPESA_PASSKEY = process.env.MPESA_PASSKEY || 'bfb279f9aa9bdbcf158e97dd71a4
 // B2C Payout Shortcode Sandbox defaults
 const MPESA_B2C_SHORTCODE = process.env.MPESA_B2C_SHORTCODE || '600999';
 const MPESA_B2C_INITIATOR = process.env.MPESA_B2C_INITIATOR || 'testapi';
-const MPESA_B2C_PASSWORD = process.env.MPESA_B2C_PASSWORD || 'Safaricom2016'; 
-
 const NEXTAUTH_URL = process.env.NEXTAUTH_URL || 'http://localhost:3000';
 const MPESA_CALLBACK_URL = process.env.MPESA_CALLBACK_URL || `${NEXTAUTH_URL}/api/payments/callback`;
 
@@ -86,8 +85,11 @@ export class MpesaClient {
         }
       );
       return response.data.access_token;
-    } catch (error: any) {
-      console.error('Error generating M-Pesa access token:', error?.response?.data || error.message);
+    } catch (error: unknown) {
+      console.error(
+        'Error generating M-Pesa access token:',
+        axios.isAxiosError(error) ? error.response?.data : error instanceof Error ? error.message : 'Unknown error',
+      );
       throw new Error('Failed to authenticate with Safaricom Daraja API');
     }
   }
@@ -100,6 +102,9 @@ export class MpesaClient {
     amount: number;
     bookingId: string;
   }) {
+    if (process.env.NODE_ENV === 'production' && MPESA_MOCK_MODE) {
+      throw new Error('Mock M-Pesa mode is disabled in production');
+    }
     const { amount, bookingId } = params;
     const phone = normalizePhoneNumber(params.phoneNumber);
     
@@ -148,8 +153,11 @@ export class MpesaClient {
             }
           });
           console.log(`[M-PESA MOCK] Simulated callback sent successfully for checkout: ${checkoutRequestID}`);
-        } catch (simError: any) {
-          console.error('[M-PESA MOCK ERROR] Failed to send simulated callback:', simError.message);
+        } catch (simError: unknown) {
+          console.error(
+            '[M-PESA MOCK ERROR] Failed to send simulated callback:',
+            simError instanceof Error ? simError.message : 'Unknown error',
+          );
         }
       }, 4000);
 
@@ -194,11 +202,17 @@ export class MpesaClient {
         customerMessage: response.data.CustomerMessage || 'STK Push initiated successfully',
         mock: false,
       };
-    } catch (error: any) {
-      console.error('M-Pesa STK Push error:', error?.response?.data || error.message);
+    } catch (error: unknown) {
+      console.error(
+        'M-Pesa STK Push error:',
+        axios.isAxiosError(error) ? error.response?.data : error instanceof Error ? error.message : 'Unknown error',
+      );
+      const darajaMessage = axios.isAxiosError(error)
+        ? (error.response?.data as { errorMessage?: string } | undefined)?.errorMessage
+        : undefined;
       return {
         success: false,
-        error: error?.response?.data?.errorMessage || 'Failed to initiate M-Pesa STK Push',
+        error: darajaMessage || 'Failed to initiate M-Pesa STK Push',
       };
     }
   }
@@ -211,6 +225,9 @@ export class MpesaClient {
     amount: number;
     bookingId: string;
   }) {
+    if (process.env.NODE_ENV === 'production' && MPESA_MOCK_MODE) {
+      throw new Error('Mock M-Pesa mode is disabled in production');
+    }
     const { amount, bookingId } = params;
     const phone = normalizePhoneNumber(params.phoneNumber);
 
@@ -276,11 +293,17 @@ export class MpesaClient {
         message: 'Disbursement request submitted to Safaricom',
         mock: false,
       };
-    } catch (error: any) {
-      console.error('M-Pesa B2C error:', error?.response?.data || error.message);
+    } catch (error: unknown) {
+      console.error(
+        'M-Pesa B2C error:',
+        axios.isAxiosError(error) ? error.response?.data : error instanceof Error ? error.message : 'Unknown error',
+      );
+      const darajaMessage = axios.isAxiosError(error)
+        ? (error.response?.data as { errorMessage?: string } | undefined)?.errorMessage
+        : undefined;
       return {
         success: false,
-        error: error?.response?.data?.errorMessage || 'Failed to initiate M-Pesa B2C payout',
+        error: darajaMessage || 'Failed to initiate M-Pesa B2C payout',
       };
     }
   }
