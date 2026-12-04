@@ -5,11 +5,16 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import CorporateRecruitmentForm from '../../components/CorporateRecruitmentForm';
 import {
+  InstitutionStudentChart,
   KpiSparkline,
   KenyaMapCard,
   PlatformOverviewChart,
   ServiceCategoriesDonut,
 } from './components/OverviewVisuals';
+import {
+  filterApplicationsByInstitution,
+  getInstitutionStudentCounts,
+} from '@/lib/institutionStudentStats';
 import {
   ArrowRight,
   BadgeCheck,
@@ -294,6 +299,7 @@ export default function AdminDashboardContent() {
   const [overview, setOverview] = useState<OverviewData>(emptyOverview);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterRole, setFilterRole] = useState<string>('all');
+  const [filterInstitution, setFilterInstitution] = useState('');
   const [chartRange, setChartRange] = useState<'6m' | '12m'>('6m');
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
@@ -513,6 +519,14 @@ export default function AdminDashboardContent() {
     const matchesRole = filterRole === 'all' || user.role === filterRole;
     return matchesSearch && matchesRole;
   });
+  const institutionStudentCounts = useMemo(
+    () => getInstitutionStudentCounts(internshipApplications),
+    [internshipApplications],
+  );
+  const filteredInternshipApplications = useMemo(
+    () => filterApplicationsByInstitution(internshipApplications, filterInstitution),
+    [internshipApplications, filterInstitution],
+  );
 
   const stats = {
     totalUsers: users.length,
@@ -1459,6 +1473,12 @@ export default function AdminDashboardContent() {
             </div>
           </div>
 
+          <InstitutionStudentChart
+            data={institutionStudentCounts}
+            selectedInstitution={filterInstitution}
+            onSelectInstitution={setFilterInstitution}
+          />
+
           <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
             <div className="mb-6">
               <h3 className="text-lg font-bold text-[#0b1c30]">Create a new internship posting</h3>
@@ -1513,6 +1533,31 @@ export default function AdminDashboardContent() {
           </div>
 
           <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm">
+            <div className="flex flex-col gap-3 border-b border-slate-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#0b1c30]">Student applications</h3>
+                <p className="text-xs text-slate-500">
+                  {filteredInternshipApplications.length} application{filteredInternshipApplications.length === 1 ? '' : 's'}
+                  {filterInstitution ? ` from ${filterInstitution}` : ''}
+                </p>
+              </div>
+              <label className="flex items-center gap-3 text-sm font-medium text-slate-600">
+                <span>TVET institution</span>
+                <select
+                  value={filterInstitution}
+                  onChange={(event) => setFilterInstitution(event.target.value)}
+                  aria-label="Filter student applications by TVET institution"
+                  className="max-w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#0b1c30] outline-none focus:border-[#F97316] focus:ring-2 focus:ring-orange-100"
+                >
+                  <option value="">All institutions</option>
+                  {institutionStudentCounts.map(({ institution, count }) => (
+                    <option key={institution} value={institution}>
+                      {institution} ({count} students)
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full">
                 <thead className="border-b border-slate-200 bg-[#F8FAFC]">
@@ -1526,7 +1571,7 @@ export default function AdminDashboardContent() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {internshipApplications.map((app) => (
+                  {filteredInternshipApplications.map((app) => (
                     <tr
                       key={app._id}
                       className="cursor-pointer transition-colors hover:bg-orange-50/40"
@@ -1552,6 +1597,15 @@ export default function AdminDashboardContent() {
                       </td>
                     </tr>
                   ))}
+                  {filteredInternshipApplications.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="px-6 py-8 text-center text-sm text-slate-500">
+                        {filterInstitution
+                          ? `No student applications from ${filterInstitution}.`
+                          : 'No student applications yet.'}
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

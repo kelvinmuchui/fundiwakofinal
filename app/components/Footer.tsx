@@ -73,8 +73,15 @@ export default function Footer() {
     const pathname = usePathname();
     const { data: session } = useSession();
     const role = (session?.user as { role?: string } | undefined)?.role;
+    const isDashboardRoute =
+        pathname === "/dashboard" ||
+        pathname?.startsWith("/dashboard/") ||
+        pathname === "/fundi/dashboard" ||
+        pathname?.startsWith("/fundi/dashboard/") ||
+        pathname === "/admin" ||
+        pathname?.startsWith("/admin/");
 
-    if (pathname === "/dashboard" || pathname === "/fundi/dashboard" || isWorkspaceDestination(pathname, role)) {
+    if (isDashboardRoute || isWorkspaceDestination(pathname, role)) {
         return null;
     }
 

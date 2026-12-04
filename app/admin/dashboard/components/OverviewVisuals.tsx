@@ -26,6 +26,11 @@ interface LocationItem {
   color: string;
 }
 
+export interface InstitutionStudentPoint {
+  institution: string;
+  count: number;
+}
+
 export function KpiSparkline({ color, id }: { color: string; id: string }) {
   return (
     <svg
@@ -274,6 +279,68 @@ export function PlatformOverviewChart({
         )}
       </div>
     </div>
+  );
+}
+
+export function InstitutionStudentChart({
+  data,
+  selectedInstitution,
+  onSelectInstitution,
+}: {
+  data: InstitutionStudentPoint[];
+  selectedInstitution: string;
+  onSelectInstitution: (institution: string) => void;
+}) {
+  const maxCount = Math.max(1, ...data.map((item) => item.count));
+
+  return (
+    <section
+      aria-labelledby="institution-student-chart-title"
+      className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm"
+    >
+      <div className="mb-4">
+        <h3 id="institution-student-chart-title" className="text-base font-bold text-[#0b1c30]">
+          Students by TVET institution
+        </h3>
+        <p className="mt-1 text-xs text-slate-500">
+          Unique internship applicants, counted by email. Select a bar to filter the applicant list.
+        </p>
+      </div>
+
+      {data.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+          No student applications with an institution have been submitted yet.
+        </p>
+      ) : (
+        <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
+          {data.map(({ institution, count }) => {
+            const isSelected = selectedInstitution.toLocaleLowerCase() === institution.toLocaleLowerCase();
+            return (
+              <button
+                key={institution}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onSelectInstitution(isSelected ? '' : institution)}
+                className={`w-full rounded-lg p-2 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[#F97316] ${
+                  isSelected ? 'bg-orange-50' : 'hover:bg-slate-50'
+                }`}
+              >
+                <span className="mb-1.5 flex items-center justify-between gap-3 text-sm">
+                  <span className="truncate font-medium text-slate-700">{institution}</span>
+                  <span className="shrink-0 font-bold tabular-nums text-[#0b1c30]">{count}</span>
+                </span>
+                <span className="block h-2.5 overflow-hidden rounded-full bg-slate-100">
+                  <span
+                    className="block h-full rounded-full bg-[#F97316] transition-[width]"
+                    style={{ width: `${(count / maxCount) * 100}%` }}
+                  />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }
 
